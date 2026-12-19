@@ -653,7 +653,7 @@ class MultiPovFragment : Fragment(), MultiPovStreamPickerDialog.Listener {
                 restartFocused()
             }
 
-            seekLive.isVisible = prefs.getBoolean(AppConstants.PLAYER_SEEKLIVE, false)
+            seekLive.isVisible = prefs.getBoolean(AppConstants.PLAYER_SEEKLIVE, true)
             seekLive.setOnClickListener {
                 showControlsTemporarily()
                 playbackController?.seekToLive(viewModel.uiState.value.focusedKey)
@@ -776,7 +776,7 @@ class MultiPovFragment : Fragment(), MultiPovStreamPickerDialog.Listener {
                 topLeftLayout.isVisible = true
                 playPause.isVisible = prefs.getBoolean(AppConstants.PLAYER_PAUSE, false)
                 restart.isVisible = prefs.getBoolean(AppConstants.PLAYER_RESTART, true)
-                seekLive.isVisible = prefs.getBoolean(AppConstants.PLAYER_SEEKLIVE, false)
+                seekLive.isVisible = prefs.getBoolean(AppConstants.PLAYER_SEEKLIVE, true)
                 audioCompressor.isVisible = prefs.getBoolean(AppConstants.PLAYER_AUDIO_COMPRESSOR_BUTTON, true)
                 volume.isVisible = prefs.getBoolean(AppConstants.PLAYER_VOLUMEBUTTON, true)
                 toggleChatInput.isVisible = isLoggedIn && chatBarToggleEnabled && !chatDisabled
@@ -1635,11 +1635,11 @@ class MultiPovFragment : Fragment(), MultiPovStreamPickerDialog.Listener {
             inPip = inPip,
             genuinePipDismiss = genuinePipDismiss,
             screenLockedOrOff = screenLockedOrOff,
-            backgroundAudioAllowed = prefs.getBoolean(AppConstants.PLAYER_BACKGROUND_AUDIO, true) ||
+            backgroundAudioAllowed = prefs.getBoolean(AppConstants.PLAYER_BACKGROUND_AUDIO, false) ||
                 prefs.getString(AppConstants.PLAYER_BACKGROUND_PLAYBACK, "0") != "0",
-            backgroundAudioLockedAllowed = prefs.getBoolean(AppConstants.PLAYER_BACKGROUND_AUDIO_LOCKED, true),
+            backgroundAudioLockedAllowed = prefs.getBoolean(AppConstants.PLAYER_BACKGROUND_AUDIO_LOCKED, false),
             backgroundAudioPipClosedAllowed = prefs.getBoolean(AppConstants.PLAYER_BACKGROUND_AUDIO_PIP_CLOSED, false),
-            backgroundAudioPipLockedAllowed = prefs.getBoolean(AppConstants.PLAYER_BACKGROUND_AUDIO_PIP_LOCKED, true),
+            backgroundAudioPipLockedAllowed = prefs.getBoolean(AppConstants.PLAYER_BACKGROUND_AUDIO_PIP_LOCKED, false),
             pauseInactiveOnBackground = prefs.getBoolean(AppConstants.MULTIPOV_PAUSE_INACTIVE_ON_BACKGROUND, true),
             hasFocusedSlot = viewModel.uiState.value.focusedKey != null,
         )

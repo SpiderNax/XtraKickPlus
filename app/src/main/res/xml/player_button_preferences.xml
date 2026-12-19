@@ -97,14 +97,14 @@
         app:singleLineTitle="false" />
 
     <SwitchPreferenceCompat
-        android:defaultValue="false"
+        android:defaultValue="true"
         android:icon="@drawable/exo_icon_fastforward"
         android:key="player_seeklive"
         android:title="@string/seek_to_live"
         app:singleLineTitle="false" />
 
     <SwitchPreferenceCompat
-        android:defaultValue="false"
+        android:defaultValue="true"
         android:icon="@drawable/baseline_history_black_24"
         android:key="player_rewind_live"
         android:title="@string/rewind_live_stream"
@@ -192,6 +192,13 @@
         android:icon="@drawable/baseline_keyboard_black_24"
         android:key="player_chatbartoggle"
         android:title="@string/chat_input_toggle"
+        app:singleLineTitle="false" />
+
+    <SwitchPreferenceCompat
+        android:defaultValue="true"
+        android:icon="@drawable/ic_video_info_24"
+        android:key="player_video_info"
+        android:title="@string/video_info"
         app:singleLineTitle="false" />
 
     <SwitchPreferenceCompat

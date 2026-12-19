@@ -45,6 +45,13 @@
         app:iconSpaceReserved="false"
         app:singleLineTitle="false" />
 
+    <Preference
+        android:key="action_reset_settings_default"
+        android:summary="@string/reset_settings_default_summary"
+        android:title="@string/reset_settings_default"
+        app:iconSpaceReserved="false"
+        app:singleLineTitle="false" />
+
     <PreferenceCategory
         android:title="@string/network"
         app:iconSpaceReserved="false" />

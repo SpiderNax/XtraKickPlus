@@ -46,6 +46,7 @@ class ChannelSearchAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PagingViewHolder {
         val binding = FragmentSearchChannelsListItemBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        com.xtrakick.app.util.applyTvCardFocusBehavior(binding.root)
         return PagingViewHolder(binding, fragment)
     }
 

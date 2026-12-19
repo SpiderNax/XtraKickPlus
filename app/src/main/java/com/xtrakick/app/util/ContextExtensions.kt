@@ -2,10 +2,12 @@ package com.xtrakick.app.util
 
 import android.app.Activity
 import android.app.KeyguardManager
+import android.app.UiModeManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.DialogInterface
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
 import android.os.PowerManager
@@ -275,6 +277,15 @@ fun Context.findActivity(): Activity? {
         ctx = ctx.baseContext
     }
     return null
+}
+
+fun Context.isTvDevice(): Boolean {
+    val uiModeManager = getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+    if (uiModeManager?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) return true
+    if ((resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION) {
+        return true
+    }
+    return packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
 }
 
 fun Context.isDeviceLockedOrScreenOff(): Boolean {

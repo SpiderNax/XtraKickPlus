@@ -6,8 +6,9 @@ import com.xtrakick.app.R
 
 internal fun Context.playerDefaultQuality(cellular: Boolean): String {
     val key = if (cellular) AppConstants.PLAYER_DEFAULT_CELLULAR_QUALITY else AppConstants.PLAYER_DEFAULTQUALITY
+    val fallback = if (cellular) "360" else "720p60"
     val prefs = prefs()
-    val current = prefs.getString(key, null) ?: return "1080p60"
+    val current = prefs.getString(key, null) ?: return fallback
     if (current != "saved") return current.substringBefore(' ')
 
     // Convert a legacy shared selection once per network. Preserve explicit overrides.
@@ -16,7 +17,7 @@ internal fun Context.playerDefaultQuality(cellular: Boolean): String {
     val entries = resources.getStringArray(R.array.playerQualityEntries)
     val choice = values.firstOrNull { it == remembered }
         ?: values.getOrNull(entries.indexOfFirst { it == remembered })
-        ?: "1080p60"
+        ?: fallback
     prefs.edit { putString(key, choice) }
     return choice
 }

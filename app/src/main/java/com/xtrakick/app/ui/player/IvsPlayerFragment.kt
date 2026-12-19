@@ -503,7 +503,7 @@ class IvsPlayerFragment : PlayerFragment() {
         }
         setPipActions(isPlaying)
         controllerAutoHide = isPlaying
-        if (!prefs.getBoolean(AppConstants.PLAYER_KEEP_SCREEN_ON_WHEN_PAUSED, false) && canEnterPictureInPicture()) {
+        if (!prefs.getBoolean(AppConstants.PLAYER_KEEP_SCREEN_ON_WHEN_PAUSED, false) && isVideoPlaybackMode()) {
             view?.keepScreenOn = isPlaying
         }
         updateProgress()
@@ -1039,6 +1039,10 @@ class IvsPlayerFragment : PlayerFragment() {
 
         val codecs = q.codecs.takeIf { it.isNotBlank() }
         val backendVersion = "Amazon IVS ${ivsPlayer.version}"
+        val activeUrl = currentUrl
+            ?: currentPlaybackUrl()
+            ?: requireArguments().getString(KEY_RESOLVED_STREAM_URL)?.takeIf { it.isNotBlank() }
+            ?: requireArguments().getString(KEY_URL)?.takeIf { it.isNotBlank() }
 
         return VideoStatsInfo(
             resolution = downloadRes,
@@ -1051,7 +1055,8 @@ class IvsPlayerFragment : PlayerFragment() {
             latencyToBroadcaster = latStr,
             codecs = codecs,
             protocol = "HLS",
-            backendVersion = backendVersion
+            backendVersion = backendVersion,
+            streamUrl = activeUrl,
         )
     }
 

@@ -37,6 +37,7 @@ import android.util.Rational
 import android.util.TypedValue
 import android.view.Display
 import android.view.FocusFinder
+import android.view.OrientationEventListener
 import android.view.GestureDetector
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -105,6 +106,7 @@ import com.xtrakick.app.util.KickClipApi
 import com.xtrakick.app.util.NotificationPermissionHelper
 import com.xtrakick.app.util.getAlertDialogBuilder
 import com.xtrakick.app.util.isKeyboardShown
+import com.xtrakick.app.util.isTvDevice
 import com.xtrakick.app.util.prefs
 import com.xtrakick.app.util.safeGetBoolean
 import com.xtrakick.app.util.tokenPrefs
@@ -206,7 +208,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     protected var videoType: String? = null
     private var isPortrait = false
     var isMaximized = true
-    private var isChatOpen = true
+    private var isChatOpen = false
     private var isKeyboardShown = false
     private var resizeMode = 0
     private var chatWidthLandscape = 0
@@ -771,6 +773,9 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         val binding = _binding ?: return
         val shouldDisplay = show && isMaximized && !requireActivity().isInPictureInPictureMode
         binding.videoStatsOverlay.isVisible = shouldDisplay
+        binding.playerControls.videoInfo.imageTintList = android.content.res.ColorStateList.valueOf(
+            if (show) android.graphics.Color.parseColor("#53FC18") else android.graphics.Color.WHITE
+        )
         binding.videoStatsOverlay.removeCallbacks(updateVideoStatsAction)
         if (shouldDisplay) {
             binding.videoStatsOverlay.updateStats(getVideoStats())
@@ -833,6 +838,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         eagerLoadStream()
+        startWatchStatsTracking()
         with(binding) {
             val ignoreCutouts = prefs.getBoolean(AppConstants.UI_DRAW_BEHIND_CUTOUTS, false)
             val cornerPadding = prefs.getBoolean(AppConstants.PLAYER_ROUNDED_CORNER_PADDING, false)
@@ -879,7 +885,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             } else {
                 disableBackground()
             }
-            isChatOpen = prefs.getBoolean(AppConstants.KEY_CHAT_OPENED, true) && !prefs.getBoolean(AppConstants.CHAT_DISABLE, false)
+            isChatOpen = prefs.getBoolean(AppConstants.KEY_CHAT_OPENED, false) && !prefs.getBoolean(AppConstants.CHAT_DISABLE, false)
             ensureChatWidthLandscape()
             chatOpenProgress = if (isChatOpen) 1f else 0f
             resizeMode = prefs.getInt(AppConstants.ASPECT_RATIO_LANDSCAPE, AspectRatioFrameLayout.RESIZE_MODE_FIT)
@@ -1748,7 +1754,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                         minimize()
                     }
                 }
-                val hasMinimize = prefs.getBoolean(AppConstants.PLAYER_MINIMIZE, true)
+                val hasMinimize = !isTvDevice() && prefs.getBoolean(AppConstants.PLAYER_MINIMIZE, true)
                 if (hasMinimize) {
                     minimize.visibility = View.VISIBLE
                     minimize.setOnClickListener { minimize() }
@@ -1796,6 +1802,16 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                     }
                     audioCompressor.setOnClickListener {
                         toggleAudioCompressor()
+                    }
+                }
+                if (prefs.getBoolean(AppConstants.PLAYER_VIDEO_INFO, true)) {
+                    videoInfo.visibility = View.VISIBLE
+                    videoInfo.imageTintList = android.content.res.ColorStateList.valueOf(
+                        if (videoStatsActiveInSession) android.graphics.Color.parseColor("#53FC18") else android.graphics.Color.WHITE
+                    )
+                    videoInfo.setOnClickListener {
+                        showController(force = true)
+                        toggleVideoStats()
                     }
                 }
                 if (prefs.getBoolean(AppConstants.PLAYER_MENU, true)) {
@@ -1952,7 +1968,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                     }
                     TooltipCompat.setTooltipText(rewindLive, getString(R.string.rewind_live_stream))
                     rewindLive.contentDescription = getString(R.string.rewind_live_stream)
-                    if (prefs.getBoolean(AppConstants.PLAYER_REWIND_LIVE, false)) {
+                    if (prefs.getBoolean(AppConstants.PLAYER_REWIND_LIVE, true)) {
                         rewindLive.visibility = View.VISIBLE
                     }
 
@@ -1962,7 +1978,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                     }
                     TooltipCompat.setTooltipText(seekLive, getString(R.string.seek_to_live))
                     seekLive.contentDescription = getString(R.string.seek_to_live)
-                    if (prefs.getBoolean(AppConstants.PLAYER_SEEKLIVE, false)) {
+                    if (prefs.getBoolean(AppConstants.PLAYER_SEEKLIVE, true)) {
                         seekLive.visibility = View.VISIBLE
                     }
                     if (prefs.getBoolean(AppConstants.PLAYER_SHOW_UPTIME, true)) {
@@ -2506,11 +2522,12 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 playerLayout.isPortrait = true
                 chatLayout.isPortrait = true
                 with(playerControls) {
-                    if (prefs.getBoolean(AppConstants.PLAYER_FULLSCREEN, true)) {
+                    if (!isTvDevice() && prefs.getBoolean(AppConstants.PLAYER_FULLSCREEN, true)) {
                         fullscreen.visibility = View.VISIBLE
                         fullscreen.setImageResource(R.drawable.baseline_fullscreen_black_24)
                         fullscreen.contentDescription = getString(R.string.fullscreen)
                         fullscreen.setOnClickListener {
+                            manualOrientationOverride = ORIENTATION_OVERRIDE_LANDSCAPE
                             requireActivity().requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                         }
                     }
@@ -2566,13 +2583,16 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 playerLayout.isPortrait = false
                 chatLayout.isPortrait = false
                 with(playerControls) {
-                    if (prefs.getBoolean(AppConstants.PLAYER_FULLSCREEN, true)) {
+                    if (!isTvDevice() && prefs.getBoolean(AppConstants.PLAYER_FULLSCREEN, true)) {
                         fullscreen.visibility = View.VISIBLE
                         fullscreen.setImageResource(R.drawable.baseline_fullscreen_exit_black_24)
                         fullscreen.contentDescription = getString(R.string.exit_fullscreen)
                         fullscreen.setOnClickListener {
+                            manualOrientationOverride = ORIENTATION_OVERRIDE_PORTRAIT
                             requireActivity().requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                            requireActivity().requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                            if (!prefs.getBoolean(AppConstants.PLAYER_SENSOR_ROTATE, true)) {
+                                requireActivity().requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                            }
                         }
                     }
                     if (prefs.getBoolean(AppConstants.PLAYER_ASPECT, true)) {
@@ -2868,7 +2888,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
 
     /** User preference for landscape chat (not the temporary hide used by minimize/PiP). */
     private fun refreshChatOpenFromPrefs() {
-        isChatOpen = prefs.getBoolean(AppConstants.KEY_CHAT_OPENED, true) && !prefs.getBoolean(AppConstants.CHAT_DISABLE, false)
+        isChatOpen = prefs.getBoolean(AppConstants.KEY_CHAT_OPENED, false) && !prefs.getBoolean(AppConstants.CHAT_DISABLE, false)
     }
 
     private fun ensureChatWidthLandscape() {
@@ -3394,7 +3414,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 duration.visibility = View.GONE
                 rewind.visibility = View.GONE
                 fastForward.visibility = View.GONE
-                seekLive.visibility = if (prefs.safeGetBoolean(AppConstants.PLAYER_SEEKLIVE, false)) View.VISIBLE else View.GONE
+                seekLive.visibility = if (prefs.safeGetBoolean(AppConstants.PLAYER_SEEKLIVE, true)) View.VISIBLE else View.GONE
                 if (!originalTitle.isNullOrBlank() && prefs.safeGetBoolean(AppConstants.PLAYER_TITLE, true)) {
                     title.text = originalTitle
                     title.visibility = View.VISIBLE
@@ -3637,7 +3657,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     }
 
     fun changePlayerMode() {
-        val videoEnabled = canEnterPictureInPicture()
+        val videoEnabled = isVideoPlaybackMode()
         if (!videoEnabled && !viewModel.restoreQuality) clearReturnFrame()
         updateChatOnlyLayout()
         with(binding) {
@@ -3647,7 +3667,8 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                     playerControls.root.postDelayed(controllerHideAction, 3000)
                 }
                 controllerHideOnTouch = true
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                if (canEnterPictureInPicture() &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                     requireActivity().packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) &&
                     prefs.getBoolean(AppConstants.PLAYER_PICTURE_IN_PICTURE, true)
                 ) {
@@ -3719,8 +3740,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     }
 
     /** Whether the current device is an Android TV / leanback device. */
-    private fun isTvDevice(): Boolean =
-        context?.packageManager?.hasSystemFeature(PackageManager.FEATURE_LEANBACK) == true
+    private fun isTvDevice(): Boolean = context?.isTvDevice() == true
 
     private fun setupTvKeyHandling() {
         if (!isTvDevice()) {
@@ -3811,6 +3831,22 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 fastForward()
                 true
             }
+            KeyEvent.KEYCODE_INFO,
+            KeyEvent.KEYCODE_I,
+            KeyEvent.KEYCODE_PROG_BLUE -> {
+                if (event.repeatCount > 0) return true
+                toggleVideoStats()
+                true
+            }
+            KeyEvent.KEYCODE_BACK -> {
+                if (b.playerControls.root.isVisible) {
+                    hideController(force = true)
+                    b.dragView.requestFocus()
+                    true
+                } else {
+                    false
+                }
+            }
             KeyEvent.KEYCODE_DPAD_UP,
             KeyEvent.KEYCODE_DPAD_DOWN,
             KeyEvent.KEYCODE_MENU -> {
@@ -3847,6 +3883,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     private fun tvMoveFocus(b: FragmentPlayerBinding, direction: Int): Boolean {
         val controls = b.playerControls.root
         FocusFinder.getInstance().findNextFocus(controls, controls.findFocus(), direction)?.requestFocus()
+        rescheduleHideController()
         return true
     }
 
@@ -3854,6 +3891,8 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         listOf(
             b.playerControls.playPause,
             b.playerControls.quality,
+            b.playerControls.videoInfo,
+            b.playerControls.toggleChat,
             b.playerControls.menu,
             b.playerControls.fullscreen,
             b.playerControls.rewindLive,
@@ -4028,8 +4067,12 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
 
     fun secondViewIsHidden() = _binding?.let { !it.chatLayout.isVisible && isMaximized } == true
 
+    protected fun isVideoPlaybackMode(): Boolean =
+        viewModel.quality != AUDIO_ONLY_QUALITY && viewModel.quality != CHAT_ONLY_QUALITY
+
     fun canEnterPictureInPicture(): Boolean {
-        return viewModel.quality != AUDIO_ONLY_QUALITY && viewModel.quality != CHAT_ONLY_QUALITY
+        if (isTvDevice()) return false
+        return isVideoPlaybackMode()
     }
 
     fun enterPictureInPicture(): Boolean {
@@ -4111,6 +4154,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         wasInPictureInPictureMode && pipEnteredAtMs > 0L && (SystemClock.uptimeMillis() - pipEnteredAtMs >= MIN_PIP_DURATION_MS)
 
     internal fun shouldContinuePlaybackInBackground(): Boolean {
+        if (isTvDevice()) return false
         if ((activity as? MainActivity)?.isLaunchingSettings() == true) {
             return true
         }
@@ -4119,7 +4163,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
 
         if (inGenuinePip) {
             return if (isLockedOrOff) {
-                prefs.getBoolean(AppConstants.PLAYER_BACKGROUND_AUDIO_PIP_LOCKED, true)
+                prefs.getBoolean(AppConstants.PLAYER_BACKGROUND_AUDIO_PIP_LOCKED, false)
             } else {
                 prefs.getBoolean(AppConstants.PLAYER_BACKGROUND_AUDIO_PIP_CLOSED, false)
             }
@@ -4127,10 +4171,10 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         if (viewModel.quality == AUDIO_ONLY_QUALITY) {
             return true
         }
-        if (prefs.getBoolean(AppConstants.PLAYER_BACKGROUND_AUDIO, true)) {
+        if (prefs.getBoolean(AppConstants.PLAYER_BACKGROUND_AUDIO, false)) {
             return true
         }
-        return isLockedOrOff && prefs.getBoolean(AppConstants.PLAYER_BACKGROUND_AUDIO_LOCKED, true)
+        return isLockedOrOff && prefs.getBoolean(AppConstants.PLAYER_BACKGROUND_AUDIO_LOCKED, false)
     }
 
     protected fun shouldClosePlaybackAfterPipDismiss(): Boolean {
@@ -4449,37 +4493,38 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         if (forceRefresh) {
             hideOfflineOverlay()
         }
-        if (!forceRefresh) {
+        val channelLogin = requireArguments().getString(KEY_CHANNEL_LOGIN)?.takeIf { it.isNotBlank() }
+        if (!forceRefresh || channelLogin == null) {
             requireArguments().getString(KEY_RESOLVED_STREAM_URL)?.takeIf { it.isNotBlank() }?.let { resolvedUrl ->
                 hideOfflineOverlay()
                 startStream(resolvedUrl)
                 return
             }
         }
-        requireArguments().getString(KEY_CHANNEL_LOGIN)?.let { channelLogin ->
+        channelLogin?.let { login ->
             val proxyUrl = prefs.getString(AppConstants.PLAYER_PROXY_URL, "")
             if (!forceRefresh && viewModel.useCustomProxy && !proxyUrl.isNullOrBlank()) {
                 DiagnosticLogger.w(
                     "PlayerFragment",
-                    "Kick stream load: using custom proxy channel=$channelLogin"
+                    "Kick stream load: using custom proxy channel=$login"
                 )
-                startStream(proxyUrl.replace("\$channel", channelLogin))
+                startStream(proxyUrl.replace("\$channel", login))
             } else {
                 if (viewModel.useCustomProxy) {
                     DiagnosticLogger.w(
                         "PlayerFragment",
-                        "Kick stream load: disabling custom proxy for forceRefresh=$forceRefresh channel=$channelLogin"
+                        "Kick stream load: disabling custom proxy for forceRefresh=$forceRefresh channel=$login"
                     )
                     viewModel.useCustomProxy = false
                 }
                 if (forceRefresh) {
                     DiagnosticLogger.i(
                         "PlayerFragment",
-                        "Kick stream load: requesting resolved URL channel=$channelLogin staleUrlPresent=${!stalePlaybackUrl.isNullOrBlank()}"
+                        "Kick stream load: requesting resolved URL channel=$login staleUrlPresent=${!stalePlaybackUrl.isNullOrBlank()}"
                     )
                 }
                 viewModel.loadStreamResult(
-                    channelLogin = channelLogin,
+                    channelLogin = login,
                     forceRefresh = forceRefresh,
                     stalePlaybackUrl = stalePlaybackUrl,
                     expectedLivestreamId = requireArguments().getString(KEY_STREAM_ID),
@@ -4652,6 +4697,63 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         }
     }
 
+    private var orientationEventListener: OrientationEventListener? = null
+    private var manualOrientationOverride: Int = ORIENTATION_OVERRIDE_NONE
+    private var lastSensorTargetOrientation: Int = ORIENTATION_OVERRIDE_NONE
+    private var lastSensorChangeAtMs: Long = 0L
+
+    private fun startSensorOrientationListener() {
+        if (isTvDevice() || !prefs.getBoolean(AppConstants.PLAYER_SENSOR_ROTATE, true)) return
+        val ctx = context ?: return
+        if (orientationEventListener == null) {
+            orientationEventListener = object : OrientationEventListener(ctx) {
+                override fun onOrientationChanged(orientation: Int) {
+                    if (orientation == ORIENTATION_UNKNOWN) return
+                    val act = activity ?: return
+                    if (!isAdded || !isMaximized || act.isInPictureInPictureMode) return
+                    if (!prefs.getBoolean(AppConstants.PLAYER_SENSOR_ROTATE, true)) return
+
+                    val physical = when {
+                        orientation in 60..120 || orientation in 240..300 -> ORIENTATION_OVERRIDE_LANDSCAPE
+                        orientation <= 30 || orientation >= 330 -> ORIENTATION_OVERRIDE_PORTRAIT
+                        else -> return
+                    }
+
+                    // If user tapped fullscreen/exit-fullscreen, keep that orientation until
+                    // the phone physically matches it, then resume automatic rotation.
+                    if (manualOrientationOverride != ORIENTATION_OVERRIDE_NONE) {
+                        if (physical == manualOrientationOverride) {
+                            manualOrientationOverride = ORIENTATION_OVERRIDE_NONE
+                        } else {
+                            return
+                        }
+                    }
+
+                    val now = SystemClock.uptimeMillis()
+                    if (physical != lastSensorTargetOrientation) {
+                        lastSensorTargetOrientation = physical
+                        lastSensorChangeAtMs = now
+                        return
+                    }
+                    if (now - lastSensorChangeAtMs < 350L) return
+
+                    if (physical == ORIENTATION_OVERRIDE_LANDSCAPE && isPortrait) {
+                        act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    } else if (physical == ORIENTATION_OVERRIDE_PORTRAIT && !isPortrait) {
+                        act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                    }
+                }
+            }
+        }
+        if (orientationEventListener?.canDetectOrientation() == true) {
+            orientationEventListener?.enable()
+        }
+    }
+
+    private fun stopSensorOrientationListener() {
+        orientationEventListener?.disable()
+    }
+
     private var returnFrame: VideoReturnFrame? = null
 
     protected fun clearReturnFrame() {
@@ -4663,12 +4765,13 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         super.onPause()
         clearReturnFrame()
         val views = bindingOrNull ?: return
-        if (videoType != STREAM || !views.playerSurface.isShown || !canEnterPictureInPicture()) return
+        if (videoType != STREAM || !views.playerSurface.isShown || !isVideoPlaybackMode()) return
         if (!isPlaybackPlaying() || isGenuinePip() || !shouldContinuePlaybackInBackground()) return
         returnFrame = VideoReturnFrame(views.playerSurface, views.playerReturnFrame).also { it.capture() }
     }
 
     override fun onStop() {
+        stopSensorOrientationListener()
         returnFrame?.onStop()
         super.onStop()
         if (isScreenLockedOrOff()) {
@@ -4680,6 +4783,43 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
 
         _binding?.videoStatsOverlay?.removeCallbacks(updateVideoStatsAction)
         _binding?.playerControls?.root?.removeCallbacks(controllerHideAction)
+        context?.let { com.xtrakick.app.ui.stats.WatchStats.flushPending(it) }
+    }
+
+    private fun startWatchStatsTracking() {
+        val appCtx = context?.applicationContext ?: return
+        com.xtrakick.app.ui.stats.WatchStats.recordStreamOpened(appCtx)
+        viewLifecycleOwner.lifecycleScope.launch {
+            var lastTickMs = SystemClock.elapsedRealtime()
+            while (true) {
+                delay(15_000L)
+                val nowElapsed = SystemClock.elapsedRealtime()
+                val delta = (nowElapsed - lastTickMs).coerceIn(0L, 60_000L)
+                lastTickMs = nowElapsed
+                if (delta >= 1_000L && isPlaybackPlaying()) {
+                    val args = arguments
+                    val streamVal = viewModel.stream.value
+                    val login = args?.getString(KEY_CHANNEL_LOGIN)?.takeIf { it.isNotBlank() }
+                        ?: streamVal?.channelLogin
+                    val name = args?.getString(KEY_CHANNEL_NAME)?.takeIf { it.isNotBlank() }
+                        ?: streamVal?.channelName
+                        ?: login
+                    val game = args?.getString(KEY_GAME_NAME)?.takeIf { it.isNotBlank() }
+                        ?: streamVal?.gameName
+                    val logo = args?.getString(KEY_CHANNEL_LOGO)?.takeIf { it.isNotBlank() }
+                        ?: viewModel.resolvedChannelLogo.value
+                        ?: streamVal?.channelLogo
+                    com.xtrakick.app.ui.stats.WatchStats.recordWatchTime(
+                        context = appCtx,
+                        channelLogin = login,
+                        channelName = name,
+                        deltaMs = delta,
+                        gameName = game,
+                        channelLogo = logo,
+                    )
+                }
+            }
+        }
     }
 
     private fun isVideoZoomed() = videoZoom?.isZoomed() == true
@@ -5454,6 +5594,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
 
     override fun onStart() {
         super.onStart()
+        startSensorOrientationListener()
         val inPip = activity?.isInPictureInPictureMode == true
         if (inPip) clearReturnFrame() else returnFrame?.showUntilVideoReturns()
         if (!inPip) {
@@ -5509,6 +5650,9 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     }
 
     override fun onDestroyView() {
+        stopSensorOrientationListener()
+        orientationEventListener = null
+        manualOrientationOverride = ORIENTATION_OVERRIDE_NONE
         clearReturnFrame()
         val now = SystemClock.uptimeMillis()
         val cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
@@ -5666,6 +5810,9 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         protected const val KEY_CREATOR_ID = "creatorId"
         protected const val KEY_CREATOR_LOGIN = "creatorLogin"
         protected const val KEY_CREATOR_NAME = "creatorName"
+        private const val ORIENTATION_OVERRIDE_NONE = 0
+        private const val ORIENTATION_OVERRIDE_PORTRAIT = 1
+        private const val ORIENTATION_OVERRIDE_LANDSCAPE = 2
     }
 
 }

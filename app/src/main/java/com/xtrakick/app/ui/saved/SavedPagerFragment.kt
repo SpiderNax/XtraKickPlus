@@ -99,8 +99,17 @@ class SavedPagerFragment : Fragment(), Scrollable, FragmentHost {
             val appBarConfiguration = AppBarConfiguration(setOf(R.id.rootGamesFragment, R.id.rootTopFragment, R.id.followPagerFragment, R.id.followMediaFragment, R.id.savedPagerFragment, R.id.savedMediaFragment))
             toolbar.setupWithNavController(navController, appBarConfiguration)
             toolbar.menu.findItem(R.id.login).title = if (isLoggedIn) getString(R.string.log_out) else getString(R.string.log_in)
+            activity.bindDailyRewardMenuItem(toolbar, viewLifecycleOwner)
             toolbar.setOnMenuItemClickListener { menuItem ->
                 when (menuItem.itemId) {
+                    R.id.openStreamUrl -> {
+                        activity.showOpenStreamUrlDialog()
+                        true
+                    }
+                    R.id.createStreamShortcut -> {
+                        activity.showCreateStreamShortcutDialog()
+                        true
+                    }
                     R.id.search -> {
                         findNavController().navigate(SearchPagerFragmentDirections.actionGlobalSearchPagerFragment())
                         true
@@ -115,6 +124,14 @@ class SavedPagerFragment : Fragment(), Scrollable, FragmentHost {
                     }
                     R.id.collectibles -> {
                         activity.navigateTo(R.id.collectiblesFragment)
+                        true
+                    }
+                    R.id.statistics -> {
+                        activity.navigateTo(R.id.statisticsFragment)
+                        true
+                    }
+                    R.id.dailyReward -> {
+                        com.xtrakick.app.ui.main.KickDailyRewardDialog.show(parentFragmentManager)
                         true
                     }
                     R.id.login -> {

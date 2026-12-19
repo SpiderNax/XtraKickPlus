@@ -65,6 +65,7 @@ android {
     }
 
     val kickClientId = projectPropertyOrDefault("KICK_CLIENT_ID").replace("\"", "\\\"")
+    val kickClientSecret = projectPropertyOrDefault("KICK_CLIENT_SECRET").replace("\"", "\\\"")
     val googleWebClientId = projectPropertyOrDefault("GOOGLE_WEB_CLIENT_ID").replace("\"", "\\\"")
     val kickOAuthBackendBaseUrl = projectPropertyOrDefault("KICK_OAUTH_BACKEND_BASE_URL", "https://kickauth.example.invalid").replace("\"", "\\\"")
     val kickOAuthBackendHmacSecret = projectPropertyOrDefault("KICK_OAUTH_BACKEND_HMAC_SECRET").replace("\"", "\\\"")
@@ -156,8 +157,8 @@ android {
         applicationId = "com.github.andreyasadchy.xtrakick"
         minSdk = 26
         targetSdk = 36
-        versionCode = 122
-        versionName = "2.55.0"
+        versionCode = 1
+        versionName = "1.2"
     }
 
     buildTypes {
@@ -171,6 +172,7 @@ android {
             }
             val backendUrl = if (qaEmulatorBuild) "https://kickauth.example.invalid" else kickOAuthBackendBaseUrl
             buildConfigField("String", "KICK_CLIENT_ID", if (qaEmulatorBuild) "\"\"" else "\"$kickClientId\"")
+            buildConfigField("String", "KICK_CLIENT_SECRET", if (qaEmulatorBuild) "\"\"" else "\"$kickClientSecret\"")
             buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", if (qaEmulatorBuild) "\"\"" else "\"$googleWebClientId\"")
             buildConfigField("String", "KICK_OAUTH_BACKEND_BASE_URL", "\"$backendUrl\"")
             buildConfigField("String", "KICK_OAUTH_BACKEND_HMAC_SECRET", if (qaEmulatorBuild) "\"\"" else "\"$kickOAuthBackendHmacSecret\"")
@@ -196,6 +198,7 @@ android {
                 )
             }
             buildConfigField("String", "KICK_CLIENT_ID", "\"$kickClientId\"")
+            buildConfigField("String", "KICK_CLIENT_SECRET", "\"$kickClientSecret\"")
             buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
             buildConfigField("String", "KICK_OAUTH_BACKEND_BASE_URL", "\"$kickOAuthBackendBaseUrl\"")
             buildConfigField("String", "KICK_OAUTH_BACKEND_HMAC_SECRET", "\"$kickOAuthBackendHmacSecret\"")
@@ -210,6 +213,7 @@ android {
                 ndk.abiFilters.clear()
                 ndk.abiFilters += "x86_64"
                 buildConfigField("String", "KICK_CLIENT_ID", "\"\"")
+                buildConfigField("String", "KICK_CLIENT_SECRET", "\"\"")
                 buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"\"")
                 buildConfigField("String", "KICK_OAUTH_BACKEND_BASE_URL", "\"https://kickauth.example.invalid\"")
                 buildConfigField("String", "KICK_OAUTH_BACKEND_HMAC_SECRET", "\"\"")

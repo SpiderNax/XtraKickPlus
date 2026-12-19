@@ -9,6 +9,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.xtrakick.app.R
 import com.xtrakick.app.util.AppConstants
 import com.xtrakick.app.util.findActivity
+import com.xtrakick.app.util.isTvDevice
 import com.xtrakick.app.util.prefs
 
 class GridRecyclerView : RecyclerView {
@@ -20,11 +21,18 @@ class GridRecyclerView : RecyclerView {
     private val prefs = context.prefs()
     private val material3 = prefs.getBoolean(AppConstants.UI_THEME_MATERIAL3, true)
     private val portraitColumns = prefs.getString(AppConstants.PORTRAIT_COLUMN_COUNT, "1")!!.toInt()
-    private val landscapeColumns = prefs.getString(AppConstants.LANDSCAPE_COLUMN_COUNT, "2")!!.toInt()
+    private val landscapeColumns = prefs.getString(
+        AppConstants.LANDSCAPE_COLUMN_COUNT,
+        if (context.isTvDevice()) "3" else "2"
+    )!!.toInt()
 
     private val gridLayoutManager: SafeGridLayoutManager
 
     init {
+        if (context.isTvDevice()) {
+            clipChildren = false
+            clipToPadding = false
+        }
         val columns = getColumnsForConfiguration(resources.configuration)
         gridLayoutManager = SafeGridLayoutManager(context, columns)
         layoutManager = gridLayoutManager

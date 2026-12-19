@@ -389,7 +389,7 @@ class Media3Fragment : PlayerFragment() {
                         captureFreezeFrame()
                     }
                     updateProgress()
-                    if (!prefs.getBoolean(AppConstants.PLAYER_KEEP_SCREEN_ON_WHEN_PAUSED, false) && canEnterPictureInPicture()) {
+                    if (!prefs.getBoolean(AppConstants.PLAYER_KEEP_SCREEN_ON_WHEN_PAUSED, false) && isVideoPlaybackMode()) {
                         requireView().keepScreenOn = isPlaying
                     }
                     if (videoType != STREAM) {
@@ -683,7 +683,7 @@ class Media3Fragment : PlayerFragment() {
                     if (isKickVod) syncVodUrl(player)
                     chatFragment?.startReplayChatLoad()
                 }
-                if (!prefs.getBoolean(AppConstants.PLAYER_KEEP_SCREEN_ON_WHEN_PAUSED, false) && canEnterPictureInPicture()) {
+                if (!prefs.getBoolean(AppConstants.PLAYER_KEEP_SCREEN_ON_WHEN_PAUSED, false) && isVideoPlaybackMode()) {
                     requireView().keepScreenOn = player.isPlaying
                 }
                 updateProgress()
@@ -1160,28 +1160,55 @@ class Media3Fragment : PlayerFragment() {
         }
     }
 
+    private var cachedDroppedFrames: Int = -1
+    private var cachedRenderedFrames: Int = -1
+
     override fun getVideoStats(): VideoStatsInfo? {
         val exoPlayer = player ?: return null
         if (view == null) return null
+
+        val future = exoPlayer.sendCustomCommand(
+            SessionCommand(PlaybackService.GET_DECODER_STATS, Bundle.EMPTY),
+            Bundle.EMPTY
+        )
+        future.addListener({
+            if (bindingOrNull == null) return@addListener
+            val extras = runCatching { future.get().extras }.getOrNull() ?: return@addListener
+            cachedDroppedFrames = extras.getInt(PlaybackService.DROPPED_FRAMES, -1)
+            cachedRenderedFrames = extras.getInt(PlaybackService.RENDERED_FRAMES, -1)
+        }, ContextCompat.getMainExecutor(requireContext()))
 
         val videoFormat = exoPlayer.currentTracks.groups
             .filter { it.type == androidx.media3.common.C.TRACK_TYPE_VIDEO }
             .flatMap { group -> (0 until group.length).filter { group.isTrackSelected(it) }.map { group.getTrackFormat(it) } }
             .firstOrNull()
 
+        val audioFormat = exoPlayer.currentTracks.groups
+            .filter { it.type == androidx.media3.common.C.TRACK_TYPE_AUDIO }
+            .flatMap { group -> (0 until group.length).filter { group.isTrackSelected(it) }.map { group.getTrackFormat(it) } }
+            .firstOrNull()
+
         val width = videoFormat?.width?.takeIf { it > 0 } ?: exoPlayer.videoSize.width.takeIf { it > 0 }
         val height = videoFormat?.height?.takeIf { it > 0 } ?: exoPlayer.videoSize.height.takeIf { it > 0 }
         val downloadRes = if (width != null && height != null) "${width}×${height}" else null
-        val renderRes = downloadRes
         val viewportRes = if (binding.playerSurface.width > 0 && binding.playerSurface.height > 0) {
             "${binding.playerSurface.width}×${binding.playerSurface.height}"
         } else null
 
-        val bitrateBps = videoFormat?.bitrate?.takeIf { it > 0 } ?: videoFormat?.peakBitrate?.takeIf { it > 0 }
-        val downloadBitrate = bitrateBps?.let { "${it / 1000} Kbps" }
+        val videoBitrate = videoFormat?.bitrate?.takeIf { it > 0 } ?: videoFormat?.peakBitrate?.takeIf { it > 0 } ?: 0
+        val audioBitrate = audioFormat?.bitrate?.takeIf { it > 0 } ?: 0
+        val totalBitrateBps = (videoBitrate + audioBitrate).takeIf { it > 0 }
+        val downloadBitrate = totalBitrateBps?.let { "${it / 1000} Kbps" }
 
         val fps = videoFormat?.frameRate?.takeIf { it > 0 }
         val fpsStr = fps?.let { String.format(Locale.US, "%.0f", it) }
+
+        val skippedStr = when {
+            cachedDroppedFrames >= 0 && cachedRenderedFrames > 0 ->
+                "$cachedDroppedFrames / ${cachedDroppedFrames + cachedRenderedFrames}"
+            cachedDroppedFrames >= 0 -> "$cachedDroppedFrames"
+            else -> null
+        }
 
         val pos = exoPlayer.currentPosition
         val buf = exoPlayer.bufferedPosition
@@ -1191,8 +1218,14 @@ class Media3Fragment : PlayerFragment() {
         val liveOffsetMs = exoPlayer.currentLiveOffset.takeIf { it != androidx.media3.common.C.TIME_UNSET }
         val latStr = liveOffsetMs?.let { String.format(Locale.US, "%.2f sec.", it / 1000.0) }
 
-        val codecs = videoFormat?.codecs ?: videoFormat?.sampleMimeType
-        val protocol = if (videoType == STREAM) "HLS" else "MP4"
+        val videoCodec = videoFormat?.codecs?.takeIf { it.isNotBlank() } ?: videoFormat?.sampleMimeType
+        val audioCodec = audioFormat?.codecs?.takeIf { it.isNotBlank() } ?: audioFormat?.sampleMimeType
+        val codecs = listOfNotNull(videoCodec, audioCodec).joinToString(" / ").takeIf { it.isNotBlank() }
+
+        val activeUrl = currentPlaybackUrl()
+            ?: requireArguments().getString(KEY_RESOLVED_STREAM_URL)?.takeIf { it.isNotBlank() }
+            ?: requireArguments().getString(KEY_URL)?.takeIf { it.isNotBlank() }
+        val protocol = if (videoType == STREAM || activeUrl?.contains(".m3u8", ignoreCase = true) == true) "HLS" else "MP4"
         val backendVersion = "Media3 ${androidx.media3.common.MediaLibraryInfo.VERSION}"
 
         return VideoStatsInfo(
@@ -1201,12 +1234,13 @@ class Media3Fragment : PlayerFragment() {
             downloadBitrate = downloadBitrate,
             bandwidthEstimate = null,
             fps = fpsStr,
-            skippedFrames = null,
+            skippedFrames = skippedStr,
             bufferSize = bufferStr,
             latencyToBroadcaster = latStr,
             codecs = codecs,
             protocol = protocol,
-            backendVersion = backendVersion
+            backendVersion = backendVersion,
+            streamUrl = activeUrl,
         )
     }
 

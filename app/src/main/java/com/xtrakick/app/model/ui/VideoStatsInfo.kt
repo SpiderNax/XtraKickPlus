@@ -11,7 +11,8 @@ data class VideoStatsInfo(
     val latencyToBroadcaster: String? = null,
     val codecs: String? = null,
     val protocol: String = "HLS",
-    val backendVersion: String? = null
+    val backendVersion: String? = null,
+    val streamUrl: String? = null,
 ) {
     fun toClipboardText(): String {
         val sb = java.lang.StringBuilder()
@@ -27,6 +28,7 @@ data class VideoStatsInfo(
         codecs?.let { sb.appendLine("Codecs: $it") }
         sb.appendLine("Protocol: $protocol")
         backendVersion?.let { sb.appendLine("Backend Version: $it") }
+        streamUrl?.let { sb.appendLine("Stream URL: $it") }
         return sb.toString().trimEnd()
     }
 }

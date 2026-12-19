@@ -5,6 +5,7 @@ import android.app.KeyguardManager
 import android.app.PictureInPictureParams
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -28,6 +29,9 @@ import android.view.KeyEvent
 import android.view.Menu
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
@@ -99,6 +103,10 @@ import com.xtrakick.app.util.cancelLiveNotificationsPollingWork
 import com.xtrakick.app.util.clearPendingUpdateDownload
 import com.xtrakick.app.util.consumePendingUpdateDownloadIfPermitted
 import com.xtrakick.app.util.enqueueLiveNotificationsPollingWork
+import com.xtrakick.app.util.SavedStreamShortcut
+import com.xtrakick.app.util.StreamShortcutsManager
+import com.xtrakick.app.util.getAlertDialogBuilder
+import com.xtrakick.app.util.isTvDevice
 import com.xtrakick.app.util.observeAppUpdateResults
 import com.xtrakick.app.util.prefs
 import com.xtrakick.app.util.savePendingUpdateDownload
@@ -138,6 +146,8 @@ class MainActivity : BaseStateActivity() {
         const val INTENT_START_AUDIO_ONLY = "com.xtrakick.app.START_AUDIO_ONLY"
         const val INTENT_PLAY_PAUSE_PLAYER = "com.xtrakick.app.PLAY_PAUSE_PLAYER"
         const val INTENT_MUTE_UNMUTE_PLAYER = "com.xtrakick.app.MUTE_UNMUTE_PLAYER"
+        const val INTENT_OPEN_STREAM_SHORTCUT = "com.xtrakick.app.OPEN_STREAM_SHORTCUT"
+        const val EXTRA_SHORTCUT_STREAM_URL = "com.xtrakick.app.EXTRA_SHORTCUT_STREAM_URL"
 
         private fun Intent.safeBooleanExtra(key: String, default: Boolean = false): Boolean =
             runCatching { getBooleanExtra(key, default) }.getOrDefault(default)
@@ -283,6 +293,8 @@ class MainActivity : BaseStateActivity() {
     lateinit var kickFollowActions: KickFollowActions
     @Inject
     lateinit var shownNotificationsRepository: ShownNotificationsRepository
+    @Inject
+    lateinit var rewardsRepository: com.xtrakick.app.repository.KickRewardsRepository
 
     private lateinit var prefs: SharedPreferences
     private var updatePromptDialog: AlertDialog? = null
@@ -324,6 +336,7 @@ class MainActivity : BaseStateActivity() {
     }
 
     private var videoOpenJob: Job? = null
+    private var directUrlOpenJob: Job? = null
 
     //Lifecycle methods
 
@@ -341,6 +354,7 @@ class MainActivity : BaseStateActivity() {
         super.onCreate(savedInstanceState)
         supportFragmentManager.constrainSheets()
         prefs = prefs()
+        StreamShortcutsManager.syncDynamicShortcuts(this)
         logLaunchShape("onCreate", intent)
         if (isDuplicateLauncherTask(intent)) {
             DiagnosticLogger.w(TAG, "Finishing duplicate launcher task taskId=$taskId flags=${intent?.flags}")
@@ -781,6 +795,9 @@ class MainActivity : BaseStateActivity() {
         }
         kickFollowSync.setFollowingVisible(navController.currentDestination?.id in listOf(R.id.followPagerFragment, R.id.followMediaFragment))
         kickFollowSync.requestSync()
+        if (isTvDevice()) {
+            updateTvSidebarAccount()
+        }
         hasUserLeaveHint = false
         hasLockedScreenSinceLastPip = false
         playerFragment?.clearPipDismissState()
@@ -921,6 +938,7 @@ class MainActivity : BaseStateActivity() {
     override fun onUserLeaveHint() {
         hasUserLeaveHint = true
         super.onUserLeaveHint()
+        if (isTvDevice()) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) &&
             prefs.getBoolean(AppConstants.PLAYER_PICTURE_IN_PICTURE, true)
@@ -943,8 +961,19 @@ class MainActivity : BaseStateActivity() {
         if (intent == null || intent.safeBooleanExtra(EXTRA_INTENT_HANDLED, false)) {
             return
         }
+        val shortcutUrlExtra = intent.safeStringExtra(EXTRA_SHORTCUT_STREAM_URL)?.trim()?.takeIf { it.isNotBlank() }
+        if (shortcutUrlExtra != null || intent.action == INTENT_OPEN_STREAM_SHORTCUT) {
+            runCatching { intent.putExtra(EXTRA_INTENT_HANDLED, true) }.onFailure {
+                intent.replaceExtras(Bundle().apply { putBoolean(EXTRA_INTENT_HANDLED, true) })
+            }
+            if (shortcutUrlExtra != null) {
+                handleStreamOrKickLink(shortcutUrlExtra, showInvalidToast = true)
+            }
+            return
+        }
         when (intent.action) {
             Intent.ACTION_VIEW,
+            Intent.ACTION_SEND,
             INTENT_LIVE_NOTIFICATION,
             INTENT_OPEN_DOWNLOADS_TAB,
             INTENT_OPEN_DOWNLOADED_VIDEO,
@@ -958,63 +987,14 @@ class MainActivity : BaseStateActivity() {
             Intent.ACTION_VIEW -> {
                 val url = intent.data?.toString()
                 if (url != null) {
-                    when (val link = KickLinkRouter.parse(url)) {
-                        is KickLink.Video -> {
-                            viewModel.loadVideo(
-                                videoId = link.videoId,
-                                offset = link.offsetMs,
-                                channelLogin = link.channelLogin,
-                            )
-                        }
-                        is KickLink.Clip -> {
-                            viewModel.loadClip(
-                                clipId = link.clipId,
-                                channelLogin = link.channelLogin,
-                            )
-                        }
-                        is KickLink.Category -> {
-                            viewModel.loadGame(
-                                gameSlug = link.slug,
-                                tag = link.tag,
-                                networkLibrary = prefs.getString(AppConstants.NETWORK_LIBRARY, "OkHttp"),
-                                kickWebHeaders = KickApiHelper.getKickWebHeaders(this),
-                                kickPublicApiHeaders = KickApiHelper.getKickPublicApiHeaders(this),
-                                enableIntegrity = prefs.getBoolean(AppConstants.ENABLE_INTEGRITY, false),
-                            )
-                        }
-                        is KickLink.Tag -> {
-                            playerFragment?.minimize()
-                            navController.navigate(
-                                TopStreamsFragmentDirections.actionGlobalTopFragment(
-                                    tags = arrayOf(link.tag)
-                                )
-                            )
-                        }
-                        KickLink.DirectoryAll -> {
-                            playerFragment?.minimize()
-                            navController.navigate(
-                                TopStreamsFragmentDirections.actionGlobalTopFragment()
-                            )
-                        }
-                        KickLink.Directory -> {
-                            playerFragment?.minimize()
-                            navController.navigate(
-                                GamesFragmentDirections.actionGlobalGamesFragment()
-                            )
-                        }
-                        is KickLink.User -> {
-                            viewModel.loadUser(
-                                login = link.channelLogin,
-                                networkLibrary = prefs.getString(AppConstants.NETWORK_LIBRARY, "OkHttp"),
-                                kickWebHeaders = KickApiHelper.getKickWebHeaders(this),
-                                kickPublicApiHeaders = KickApiHelper.getKickPublicApiHeaders(this),
-                                enableIntegrity = prefs.getBoolean(AppConstants.ENABLE_INTEGRITY, false),
-                            )
-                        }
-                        null -> {
-                            // Unsupported or unroutable Kick URL
-                        }
-                    }
+                    handleStreamOrKickLink(url, showInvalidToast = false)
+                }
+            }
+            Intent.ACTION_SEND -> {
+                val sharedText = intent.safeStringExtra(Intent.EXTRA_TEXT)
+                    ?: intent.safeStringExtra(Intent.EXTRA_SUBJECT)
+                if (!sharedText.isNullOrBlank()) {
+                    handleStreamOrKickLink(sharedText, showInvalidToast = true)
                 }
             }
             INTENT_LIVE_NOTIFICATION -> {
@@ -1199,6 +1179,404 @@ class MainActivity : BaseStateActivity() {
         viewModel.isMultiPovOpened = false
     }
 
+    fun showCreateStreamShortcutDialog() {
+        if (isFinishing || isDestroyed) return
+        val density = resources.displayMetrics.density
+        val padH = (20 * density).toInt()
+        val padV = (8 * density).toInt()
+
+        val listContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(padH, padV, padH, padV)
+        }
+
+        val dialog = getAlertDialogBuilder().apply {
+            setTitle(getString(R.string.stream_shortcuts_title, StreamShortcutsManager.load(this@MainActivity).size))
+            setView(listContainer)
+            setNegativeButton(android.R.string.ok, null)
+            setPositiveButton(R.string.stream_shortcuts_add, null)
+        }.create()
+
+        lateinit var renderShortcuts: () -> Unit
+        renderShortcuts = {
+            val items = StreamShortcutsManager.load(this)
+            dialog.setTitle(getString(R.string.stream_shortcuts_title, items.size))
+            listContainer.removeAllViews()
+
+            if (items.isEmpty()) {
+                val emptyText = android.widget.TextView(this).apply {
+                    text = getString(R.string.stream_shortcuts_empty)
+                    textSize = 14f
+                    alpha = 0.75f
+                    setPadding(0, (8 * density).toInt(), 0, (8 * density).toInt())
+                }
+                listContainer.addView(emptyText)
+            } else {
+                items.forEach { entry ->
+                    val row = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = android.view.Gravity.CENTER_VERTICAL
+                        setPadding(0, (8 * density).toInt(), 0, (8 * density).toInt())
+                    }
+                    val textCol = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        isClickable = true
+                        isFocusable = true
+                        setBackgroundResource(R.drawable.tv_item_focus_background)
+                        setPadding((6 * density).toInt(), (4 * density).toInt(), (6 * density).toInt(), (4 * density).toInt())
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                        setOnClickListener {
+                            showEditStreamShortcutDialog(existing = entry) { renderShortcuts() }
+                        }
+                    }
+                    val titleView = android.widget.TextView(this).apply {
+                        text = entry.label
+                        textSize = 15f
+                        setTypeface(typeface, android.graphics.Typeface.BOLD)
+                        maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    }
+                    val urlView = android.widget.TextView(this).apply {
+                        text = entry.url
+                        textSize = 12f
+                        alpha = 0.7f
+                        maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    }
+                    textCol.addView(titleView)
+                    textCol.addView(urlView)
+
+                    val removeBtn = android.widget.ImageButton(this).apply {
+                        setImageResource(R.drawable.baseline_close_24)
+                        contentDescription = getString(R.string.stream_shortcuts_remove)
+                        setBackgroundResource(R.drawable.tv_item_focus_background)
+                        val btnSize = (40 * density).toInt()
+                        layoutParams = LinearLayout.LayoutParams(btnSize, btnSize).apply {
+                            marginStart = (4 * density).toInt()
+                        }
+                        setOnClickListener {
+                            StreamShortcutsManager.remove(this@MainActivity, entry.id)
+                            Toast.makeText(this@MainActivity, R.string.stream_shortcuts_updated, Toast.LENGTH_SHORT).show()
+                            renderShortcuts()
+                        }
+                    }
+
+                    row.addView(textCol)
+                    row.addView(removeBtn)
+                    listContainer.addView(row)
+                }
+            }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = items.size < StreamShortcutsManager.MAX_SHORTCUTS
+        }
+
+        dialog.setOnShowListener {
+            renderShortcuts()
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+                if (StreamShortcutsManager.load(this).size >= StreamShortcutsManager.MAX_SHORTCUTS) {
+                    Toast.makeText(this, R.string.stream_shortcuts_limit_reached, Toast.LENGTH_SHORT).show()
+                } else {
+                    showEditStreamShortcutDialog(existing = null) { renderShortcuts() }
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showEditStreamShortcutDialog(
+        existing: SavedStreamShortcut?,
+        onSaved: () -> Unit,
+    ) {
+        if (isFinishing || isDestroyed) return
+        val density = resources.displayMetrics.density
+        val paddingPx = (20 * density).toInt()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(paddingPx, (12 * density).toInt(), paddingPx, (4 * density).toInt())
+        }
+        val labelInput = EditText(this).apply {
+            hint = getString(R.string.shortcut_label_hint)
+            setSingleLine(true)
+            imeOptions = EditorInfo.IME_ACTION_NEXT
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
+        }
+        val urlInput = EditText(this).apply {
+            hint = getString(R.string.shortcut_url_hint)
+            setSingleLine(true)
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = (10 * density).toInt()
+            }
+        }
+
+        if (existing != null) {
+            labelInput.setText(existing.label)
+            urlInput.setText(existing.url)
+        } else {
+            val clipboard = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
+            val clipText = runCatching {
+                clipboard?.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()?.trim()
+            }.getOrNull()
+            val parsedClip = clipText?.let { KickLinkRouter.parseDirectOrKick(it) }
+            if (parsedClip != null) {
+                val extracted = KickLinkRouter.extractUrlFromText(clipText) ?: clipText
+                urlInput.setText(extracted)
+                if (parsedClip is KickLink.User) {
+                    labelInput.setText(parsedClip.channelLogin)
+                }
+            }
+        }
+
+        container.addView(labelInput)
+        container.addView(urlInput)
+
+        val dialog = getAlertDialogBuilder().apply {
+            setTitle(if (existing == null) R.string.stream_shortcuts_add else R.string.stream_shortcuts_edit)
+            setView(container)
+            setNegativeButton(android.R.string.cancel, null)
+            if (existing != null) {
+                setNeutralButton(R.string.stream_shortcuts_remove) { _, _ ->
+                    StreamShortcutsManager.remove(this@MainActivity, existing.id)
+                    Toast.makeText(this@MainActivity, R.string.stream_shortcuts_updated, Toast.LENGTH_SHORT).show()
+                    onSaved()
+                }
+            }
+            setPositiveButton(R.string.stream_shortcuts_save, null)
+        }.create()
+
+        dialog.setOnShowListener {
+            val saveAction = {
+                val rawUrl = urlInput.text?.toString()?.trim().orEmpty()
+                val parsed = KickLinkRouter.parseDirectOrKick(rawUrl)
+                if (parsed == null) {
+                    Toast.makeText(this, R.string.open_stream_url_invalid, Toast.LENGTH_SHORT).show()
+                } else {
+                    val normalizedTarget = when (parsed) {
+                        is KickLink.User -> "https://kick.com/${parsed.channelLogin}"
+                        is KickLink.DirectHls -> parsed.url
+                        else -> KickLinkRouter.extractUrlFromText(rawUrl) ?: rawUrl
+                    }
+                    val defaultLabel = when (parsed) {
+                        is KickLink.User -> parsed.channelLogin
+                        is KickLink.DirectHls -> runCatching { parsed.url.toUri().host }.getOrNull()
+                            ?.takeIf { it.isNotBlank() } ?: getString(R.string.direct_stream)
+                        else -> getString(R.string.app_name)
+                    }
+                    val label = labelInput.text?.toString()?.trim().takeUnless { it.isNullOrBlank() } ?: defaultLabel
+                    if (existing != null) {
+                        StreamShortcutsManager.update(this, existing.id, label, normalizedTarget)
+                    } else {
+                        StreamShortcutsManager.add(this, label, normalizedTarget)
+                    }
+                    Toast.makeText(this, R.string.stream_shortcuts_updated, Toast.LENGTH_SHORT).show()
+                    onSaved()
+                    dialog.dismiss()
+                }
+            }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener { saveAction() }
+            urlInput.setOnEditorActionListener { _, actionId, event ->
+                if (actionId == EditorInfo.IME_ACTION_DONE ||
+                    (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
+                ) {
+                    saveAction()
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    fun showOpenStreamUrlDialog() {
+        if (isFinishing || isDestroyed) return
+        val density = resources.displayMetrics.density
+        val paddingPx = (20 * density).toInt()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(paddingPx, (12 * density).toInt(), paddingPx, (4 * density).toInt())
+        }
+        val input = EditText(this).apply {
+            hint = getString(R.string.open_stream_url_hint)
+            setSingleLine(true)
+            imeOptions = EditorInfo.IME_ACTION_GO
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        }
+        // Pre-fill if clipboard already has a Kick or .m3u8 URL
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
+        val clipText = runCatching {
+            clipboard?.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()?.trim()
+        }.getOrNull()
+        if (!clipText.isNullOrBlank() && KickLinkRouter.parseDirectOrKick(clipText) != null) {
+            val extracted = KickLinkRouter.extractUrlFromText(clipText) ?: clipText
+            input.setText(extracted)
+            input.setSelection(extracted.length)
+        }
+        container.addView(input)
+
+        val dialog = getAlertDialogBuilder().apply {
+            setTitle(R.string.open_stream_url)
+            setView(container)
+            setNegativeButton(android.R.string.cancel, null)
+            setNeutralButton(R.string.open_stream_url_paste, null)
+            setPositiveButton(R.string.open_stream_url_play, null)
+        }.create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
+                val pasted = runCatching {
+                    clipboard?.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()?.trim()
+                }.getOrNull()
+                if (!pasted.isNullOrBlank()) {
+                    val extracted = KickLinkRouter.extractUrlFromText(pasted) ?: pasted
+                    input.setText(extracted)
+                    input.setSelection(extracted.length)
+                }
+            }
+            val submitAction = {
+                val raw = input.text?.toString()?.trim().orEmpty()
+                if (handleStreamOrKickLink(raw, showInvalidToast = true)) {
+                    dialog.dismiss()
+                }
+            }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener { submitAction() }
+            input.setOnEditorActionListener { _, actionId, event ->
+                if (actionId == EditorInfo.IME_ACTION_GO ||
+                    (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
+                ) {
+                    submitAction()
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    fun handleStreamOrKickLink(rawInput: String, showInvalidToast: Boolean): Boolean {
+        val link = KickLinkRouter.parseDirectOrKick(rawInput)
+        if (link == null) {
+            if (showInvalidToast) {
+                Toast.makeText(this, R.string.open_stream_url_invalid, Toast.LENGTH_SHORT).show()
+            }
+            return false
+        }
+        when (link) {
+            is KickLink.DirectHls -> {
+                startDirectHlsStream(link.url)
+            }
+            is KickLink.Video -> {
+                viewModel.loadVideo(
+                    videoId = link.videoId,
+                    offset = link.offsetMs,
+                    channelLogin = link.channelLogin,
+                )
+            }
+            is KickLink.Clip -> {
+                viewModel.loadClip(
+                    clipId = link.clipId,
+                    channelLogin = link.channelLogin,
+                )
+            }
+            is KickLink.Category -> {
+                viewModel.loadGame(
+                    gameSlug = link.slug,
+                    tag = link.tag,
+                    networkLibrary = prefs.getString(AppConstants.NETWORK_LIBRARY, "OkHttp"),
+                    kickWebHeaders = KickApiHelper.getKickWebHeaders(this),
+                    kickPublicApiHeaders = KickApiHelper.getKickPublicApiHeaders(this),
+                    enableIntegrity = prefs.getBoolean(AppConstants.ENABLE_INTEGRITY, false),
+                )
+            }
+            is KickLink.Tag -> {
+                playerFragment?.minimize()
+                navController.navigate(
+                    TopStreamsFragmentDirections.actionGlobalTopFragment(
+                        tags = arrayOf(link.tag)
+                    )
+                )
+            }
+            KickLink.DirectoryAll -> {
+                playerFragment?.minimize()
+                navController.navigate(
+                    TopStreamsFragmentDirections.actionGlobalTopFragment()
+                )
+            }
+            KickLink.Directory -> {
+                playerFragment?.minimize()
+                navController.navigate(
+                    GamesFragmentDirections.actionGlobalGamesFragment()
+                )
+            }
+            is KickLink.User -> {
+                resolveAndPlayKickChannel(link.channelLogin)
+            }
+        }
+        return true
+    }
+
+    private fun startDirectHlsStream(hlsUrl: String) {
+        val parsedUri = runCatching { hlsUrl.toUri() }.getOrNull()
+        val displayName = parsedUri?.host?.takeIf { it.isNotBlank() } ?: getString(R.string.direct_stream)
+        val stream = Stream(
+            id = "direct_${hlsUrl.hashCode()}",
+            source = "direct_hls",
+            channelName = displayName,
+            playbackUrl = hlsUrl,
+            title = hlsUrl,
+        )
+        startStream(stream = stream, resolvedUrl = hlsUrl, forceStandardLiveEngine = true)
+    }
+
+    private fun resolveAndPlayKickChannel(channelLogin: String) {
+        directUrlOpenJob?.cancel()
+        directUrlOpenJob = lifecycleScope.launch {
+            Toast.makeText(this@MainActivity, R.string.opening_stream, Toast.LENGTH_SHORT).show()
+            val channel = runCatching { kickRepository.getChannel(channelLogin) }.getOrNull()
+            if (isFinishing || isDestroyed) return@launch
+            val livestream = channel?.livestream
+                ?: runCatching { kickRepository.getChannelLivestream(channelLogin) }.getOrNull()
+            if (isFinishing || isDestroyed) return@launch
+            val playbackUrl = channel?.playbackUrl?.takeIf { it.isNotBlank() }
+            if (livestream != null || playbackUrl != null) {
+                val baseStream = Stream(
+                    id = livestream?.id?.toString(),
+                    source = AppConstants.KICK,
+                    channelId = channel?.id?.toString(),
+                    channelLogin = channel?.slug?.takeIf { it.isNotBlank() } ?: channelLogin,
+                    channelName = channel?.user?.username?.takeIf { it.isNotBlank() } ?: channelLogin,
+                    playbackUrl = playbackUrl,
+                    profileImageUrl = channel?.user?.profileImage,
+                )
+                val hydrated = hydrateLiveNotificationStream(
+                    stream = baseStream,
+                    canonicalChannelId = channel?.id?.toString(),
+                    livestream = livestream,
+                )
+                startStream(hydrated, resolvedUrl = playbackUrl)
+            } else {
+                Toast.makeText(
+                    this@MainActivity,
+                    getString(R.string.open_stream_url_offline, channel?.user?.username ?: channelLogin),
+                    Toast.LENGTH_SHORT
+                ).show()
+                playerFragment?.minimize()
+                navController.navigate(
+                    ChannelPagerFragmentDirections.actionGlobalChannelPagerFragment(
+                        channelId = channel?.id?.toString(),
+                        channelLogin = channel?.slug?.takeIf { it.isNotBlank() } ?: channelLogin,
+                        channelName = channel?.user?.username?.takeIf { it.isNotBlank() } ?: channelLogin,
+                        channelLogo = channel?.user?.profileImage,
+                    )
+                )
+            }
+        }
+    }
+
     fun launchSettings() {
         launchingSettings = true
         settingsResultLauncher?.launch(Intent(this, com.xtrakick.app.ui.settings.SettingsActivity::class.java))
@@ -1207,6 +1585,44 @@ class MainActivity : BaseStateActivity() {
     fun navigateTo(destinationId: Int) {
         playerFragment?.minimize()
         navController.navigate(destinationId)
+    }
+
+    fun bindDailyRewardMenuItem(
+        toolbar: androidx.appcompat.widget.Toolbar,
+        lifecycleOwner: androidx.lifecycle.LifecycleOwner,
+    ) {
+        if (isTvDevice()) {
+            toolbar.menu.findItem(R.id.createStreamShortcut)?.isVisible = false
+        }
+        fun update() {
+            val menuItem = toolbar.menu.findItem(R.id.dailyReward) ?: return
+            val isLoggedIn = com.xtrakick.app.util.AuthStateHelper.isKickLoggedIn(this)
+            val isRewardsEnabled = prefs.getBoolean(AppConstants.KICK_DAILY_REWARDS_ENABLED, true)
+            menuItem.isVisible = isLoggedIn && isRewardsEnabled
+            if (!menuItem.isVisible) return
+
+            val isClaimable = com.xtrakick.app.repository.KickRewardsPolicy.hasClaimableChallenge(
+                rewardsRepository.dailyChallengesFlow.value
+            )
+            if (isClaimable) {
+                menuItem.setIcon(R.drawable.baseline_card_giftcard_claimable_24)
+                menuItem.iconTintList = null
+            } else {
+                menuItem.setIcon(R.drawable.baseline_card_giftcard_black_24)
+                menuItem.iconTintList = MaterialColors.getColorStateListOrNull(
+                    this,
+                    androidx.appcompat.R.attr.colorControlNormal
+                )
+            }
+        }
+        update()
+        lifecycleOwner.lifecycleScope.launch {
+            lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                rewardsRepository.dailyChallengesFlow.collect {
+                    update()
+                }
+            }
+        }
     }
 
     fun isLaunchingSettings(): Boolean = launchingSettings
@@ -1332,7 +1748,8 @@ class MainActivity : BaseStateActivity() {
             .commitAllowingStateLoss()
         viewModel.isPlayerOpened = true
         viewModel.isMultiPovOpened = false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        if (!isTvDevice() &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) &&
             prefs.getBoolean(AppConstants.PLAYER_PICTURE_IN_PICTURE, true)
         ) {
@@ -1355,6 +1772,8 @@ class MainActivity : BaseStateActivity() {
     fun closePlayer() {
         videoOpenJob?.cancel()
         videoOpenJob = null
+        directUrlOpenJob?.cancel()
+        directUrlOpenJob = null
         val containerFragment = supportFragmentManager.findFragmentById(R.id.playerContainer)
         if (containerFragment != null) {
             (containerFragment as? PlayerFragment)?.close()
@@ -1445,6 +1864,9 @@ class MainActivity : BaseStateActivity() {
             kickFollowSync.setFollowingVisible(
                 destination.id in listOf(R.id.followPagerFragment, R.id.followMediaFragment)
             )
+            if (isTvDevice()) {
+                updateTvSidebarSelection(destination.id)
+            }
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) kickFollowSync.requestSync()
         }
         val tabList = prefs.getString(AppConstants.UI_NAVIGATION_TAB_LIST, null).let { tabPref ->
@@ -1484,6 +1906,10 @@ class MainActivity : BaseStateActivity() {
             }
         }, null)
         binding.navBar.apply {
+            if (isTvDevice()) {
+                isFocusable = true
+                descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+            }
             if (!prefs.getBoolean(AppConstants.UI_THEME_BOTTOM_NAV_COLOR, true) && prefs.getBoolean(AppConstants.UI_THEME_MATERIAL3, true)) {
                 setBackgroundColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurface))
             }
@@ -1529,6 +1955,132 @@ class MainActivity : BaseStateActivity() {
                     }
                 }
             }
+        }
+        if (isTvDevice()) {
+            setupTvSidebar()
+        }
+    }
+
+    private fun setupTvSidebar() {
+        binding.navBarContainer.visibility = View.GONE
+        binding.tvSidebar.root.visibility = View.VISIBLE
+        updateTvSidebarAccount()
+
+        fun navigateTvTopLevel(destinationId: Int) {
+            playerFragment?.minimize()
+            if (navController.currentDestination?.id == destinationId) {
+                val currentFragment = supportFragmentManager.findFragmentById(R.id.navHostFragment)
+                    ?.childFragmentManager?.fragments?.getOrNull(0)
+                if (currentFragment is Scrollable) {
+                    currentFragment.scrollToTop()
+                }
+                return
+            }
+            if (!navController.popBackStack(destinationId, false)) {
+                navController.navigate(destinationId)
+            }
+        }
+
+        val followDest = if (prefs.getBoolean(AppConstants.UI_FOLLOWPAGER, true)) {
+            R.id.followPagerFragment
+        } else {
+            R.id.followMediaFragment
+        }
+        val savedDest = if (prefs.getBoolean(AppConstants.UI_SAVEDPAGER, true)) {
+            R.id.savedPagerFragment
+        } else {
+            R.id.savedMediaFragment
+        }
+
+        binding.tvSidebar.tvNavAccount.setOnClickListener {
+            val isLoggedIn = com.xtrakick.app.util.AuthStateHelper.isKickLoggedIn(this)
+            if (isLoggedIn) {
+                getAlertDialogBuilder().apply {
+                    setTitle(getString(R.string.logout_title))
+                    val name = tokenPrefs().getString(AppConstants.KICK_USER_LOGIN, null)
+                        ?: tokenPrefs().getString(AppConstants.USERNAME, null)
+                    if (!name.isNullOrBlank()) setMessage(getString(R.string.logout_msg, name))
+                    setNegativeButton(getString(R.string.no), null)
+                    setPositiveButton(getString(R.string.yes)) { _, _ ->
+                        logoutResultLauncher?.launch(
+                            Intent(this@MainActivity, com.xtrakick.app.ui.login.LoginActivity::class.java)
+                                .putExtra(AppConstants.LOGIN_LOGOUT_ONLY, true)
+                        )
+                    }
+                }.show()
+            } else {
+                loginResultLauncher?.launch(
+                    Intent(this@MainActivity, com.xtrakick.app.ui.login.LoginActivity::class.java)
+                )
+            }
+        }
+        binding.tvSidebar.tvNavSearch.setOnClickListener {
+            navigateTvTopLevel(R.id.searchPagerFragment)
+        }
+        binding.tvSidebar.tvNavHome.setOnClickListener {
+            navigateTvTopLevel(followDest)
+        }
+        binding.tvSidebar.tvNavGames.setOnClickListener {
+            navigateTvTopLevel(R.id.rootGamesFragment)
+        }
+        binding.tvSidebar.tvNavPopular.setOnClickListener {
+            navigateTvTopLevel(R.id.rootTopFragment)
+        }
+        binding.tvSidebar.tvNavFollowing.setOnClickListener {
+            navigateTvTopLevel(followDest)
+        }
+        binding.tvSidebar.tvNavSaved.setOnClickListener {
+            navigateTvTopLevel(savedDest)
+        }
+        binding.tvSidebar.tvNavStatistics.setOnClickListener {
+            navigateTvTopLevel(R.id.statisticsFragment)
+        }
+        binding.tvSidebar.tvNavSettings.setOnClickListener {
+            launchSettings()
+        }
+
+        navController.currentDestination?.id?.let { updateTvSidebarSelection(it) }
+    }
+
+    private fun updateTvSidebarAccount() {
+        val isLoggedIn = com.xtrakick.app.util.AuthStateHelper.isKickLoggedIn(this)
+        val login = tokenPrefs().getString(AppConstants.KICK_USER_LOGIN, null)
+            ?.takeIf { it.isNotBlank() }
+            ?: tokenPrefs().getString(AppConstants.USERNAME, null)?.takeIf { it.isNotBlank() }
+        if (isLoggedIn && !login.isNullOrBlank()) {
+            binding.tvSidebar.tvAccountName.text = login
+            binding.tvSidebar.tvAccountSubtitle.setText(R.string.tv_sidebar_account_subtitle)
+        } else {
+            binding.tvSidebar.tvAccountName.setText(R.string.tv_sidebar_guest)
+            binding.tvSidebar.tvAccountSubtitle.setText(R.string.tv_sidebar_sign_in_hint)
+        }
+    }
+
+    private fun updateTvSidebarSelection(destinationId: Int) {
+        with(binding.tvSidebar) {
+            tvNavSearch.isActivated = destinationId == R.id.searchPagerFragment
+            tvNavHome.isActivated = false
+            tvNavGames.isActivated = destinationId == R.id.rootGamesFragment || destinationId == R.id.gamesFragment
+            tvNavPopular.isActivated = destinationId == R.id.rootTopFragment || destinationId == R.id.topFragment
+            tvNavFollowing.isActivated = destinationId == R.id.followPagerFragment || destinationId == R.id.followMediaFragment
+            tvNavSaved.isActivated = destinationId == R.id.savedPagerFragment || destinationId == R.id.savedMediaFragment
+            tvNavStatistics.isActivated = destinationId == R.id.statisticsFragment
+        }
+    }
+
+    fun focusTvSidebar() {
+        if (!isTvDevice()) return
+        with(binding.tvSidebar) {
+            val target = listOf(
+                tvNavStatistics,
+                tvNavFollowing,
+                tvNavPopular,
+                tvNavGames,
+                tvNavSaved,
+                tvNavSearch,
+                tvNavHome,
+            ).firstOrNull { it.isActivated } ?: tvNavFollowing
+            target.requestFocus()
         }
     }
 

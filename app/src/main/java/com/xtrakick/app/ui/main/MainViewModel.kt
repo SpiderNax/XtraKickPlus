@@ -675,7 +675,7 @@ class MainViewModel @Inject constructor(
     ) {
         if (updateCheckInFlight) return
         val prefs = applicationContext.prefs()
-        if (!prefs.getBoolean(AppConstants.UPDATE_CHECK_ENABLED, true)) return
+        if (!prefs.getBoolean(AppConstants.UPDATE_CHECK_ENABLED, false)) return
         val lastFailure = lastFailedUpdateCheckElapsedMs
         if (!bypassFailureCooldown && lastFailure > 0L && elapsedRealtimeMs - lastFailure in 0L until FAILED_UPDATE_CHECK_RETRY_MS) {
             return

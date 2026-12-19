@@ -201,6 +201,7 @@ internal fun playbackControllerConnection(
             add(SessionCommand(PlaybackService.GET_ERROR_CODE, Bundle.EMPTY))
             add(SessionCommand(PlaybackService.GET_MEDIA_PLAYLIST, Bundle.EMPTY))
             add(SessionCommand(PlaybackService.GET_MULTIVARIANT_PLAYLIST, Bundle.EMPTY))
+            add(SessionCommand(PlaybackService.GET_DECODER_STATS, Bundle.EMPTY))
             add(SessionCommand(PlaybackService.UPDATE_CHANNEL_LOGO, Bundle.EMPTY))
             add(SessionCommand(PlaybackService.UPDATE_STREAM_METADATA, Bundle.EMPTY))
             add(SessionCommand(PlaybackService.SET_PIP_DISMISSED_BACKGROUND_AUDIO, Bundle.EMPTY))
@@ -634,7 +635,7 @@ class PlaybackService : MediaSessionService() {
             watchOwner.onRewardsToggle(prefs().getBoolean(AppConstants.KICK_DAILY_REWARDS_ENABLED, true))
         } else if (key == AppConstants.PLAYER_AUDIO_FOCUS) {
             mediaSession?.player?.setAudioAttributes(
-                AudioAttributes.DEFAULT, prefs().getBoolean(AppConstants.PLAYER_AUDIO_FOCUS, true),
+                AudioAttributes.DEFAULT, prefs().getBoolean(AppConstants.PLAYER_AUDIO_FOCUS, false),
             )
         }
     }
@@ -715,7 +716,7 @@ class PlaybackService : MediaSessionService() {
         activeLatencyConfig = LiveLatencySettings.resolve(prefs())
         val player = ExoPlayer.Builder(this).apply {
             setLoadControl(LiveLatencySettings.toLoadControl(activeLatencyConfig))
-            setAudioAttributes(AudioAttributes.DEFAULT, prefs().getBoolean(AppConstants.PLAYER_AUDIO_FOCUS, true))
+            setAudioAttributes(AudioAttributes.DEFAULT, prefs().getBoolean(AppConstants.PLAYER_AUDIO_FOCUS, false))
             setHandleAudioBecomingNoisy(prefs().getBoolean(AppConstants.PLAYER_HANDLE_AUDIO_BECOMING_NOISY, true))
             setSeekBackIncrementMs(prefs().seekSeconds(AppConstants.PLAYER_REWIND) * 1000L)
             setSeekForwardIncrementMs(prefs().seekSeconds(AppConstants.PLAYER_FORWARD) * 1000L)
@@ -1340,6 +1341,15 @@ class PlaybackService : MediaSessionService() {
                                     RESULT to (session.player.currentManifest as? HlsManifest)?.multivariantPlaylist?.tags?.toTypedArray()
                                 )))
                             }
+                            GET_DECODER_STATS -> {
+                                val counters = player.videoDecoderCounters
+                                val dropped = counters?.droppedBufferCount ?: -1
+                                val rendered = counters?.renderedOutputBufferCount ?: -1
+                                Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS, bundleOf(
+                                    DROPPED_FRAMES to dropped,
+                                    RENDERED_FRAMES to rendered,
+                                )))
+                            }
                             else -> super.onCustomCommand(session, controller, customCommand, args)
                         }
                     }
@@ -1671,6 +1681,7 @@ class PlaybackService : MediaSessionService() {
         const val GET_ERROR_CODE = "getErrorCode"
         const val GET_MEDIA_PLAYLIST = "getMediaPlaylist"
         const val GET_MULTIVARIANT_PLAYLIST = "getMultivariantPlaylist"
+        const val GET_DECODER_STATS = "getDecoderStats"
         const val UPDATE_CHANNEL_LOGO = "updateChannelLogo"
         const val UPDATE_STREAM_METADATA = "updateStreamMetadata"
         const val SET_PIP_DISMISSED_BACKGROUND_AUDIO = "setPipDismissedBackgroundAudio"
@@ -1725,6 +1736,8 @@ class PlaybackService : MediaSessionService() {
         const val CODECS = "codecs"
         const val BITRATES = "bitrates"
         const val URLS = "urls"
+        const val DROPPED_FRAMES = "droppedFrames"
+        const val RENDERED_FRAMES = "renderedFrames"
 
         const val REQUEST_CODE_RESUME = 2
 

@@ -2909,6 +2909,7 @@ class ChatViewModel @Inject constructor(
         sessionGeneration: Long,
     ) {
         if (localId == null || sessionGeneration != chatSessionGeneration) return
+        com.xtrakick.app.ui.stats.WatchStats.recordChatMessage(applicationContext)
         when (val action = optimisticChatTracker.onHttpSuccess(localId, serverMessageId)) {
             is OptimisticChatTracker.HttpConfirmAction.ConfirmInPlaceNow -> {
                 confirmOptimisticInPlace(action.entry, sessionGeneration)

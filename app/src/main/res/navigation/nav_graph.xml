@@ -213,4 +213,11 @@
     <action
         android:id="@+id/action_global_collectiblesFragment"
         app:destination="@id/collectiblesFragment" />
+    <fragment
+        android:id="@+id/statisticsFragment"
+        android:name="com.xtrakick.app.ui.stats.StatisticsFragment"
+        android:label="@string/statistics_title" />
+    <action
+        android:id="@+id/action_global_statisticsFragment"
+        app:destination="@id/statisticsFragment" />
 </navigation>

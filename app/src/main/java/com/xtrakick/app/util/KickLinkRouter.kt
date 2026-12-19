@@ -29,6 +29,10 @@ sealed class KickLink {
         val tag: String,
     ) : KickLink()
 
+    data class DirectHls(
+        val url: String,
+    ) : KickLink()
+
     object DirectoryAll : KickLink()
     object Directory : KickLink()
 }
@@ -64,6 +68,43 @@ object KickLinkRouter {
         "favicon.ico",
         "robots.txt"
     )
+
+    private val urlInTextRegex = Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE)
+
+    fun extractUrlFromText(rawText: String?): String? {
+        val trimmed = rawText?.trim().takeUnless { it.isNullOrBlank() } ?: return null
+        val matched = urlInTextRegex.find(trimmed)?.value?.trimEnd('.', ',', ')', ']', ';', '!', '?')
+        return matched ?: trimmed
+    }
+
+    fun isDirectHlsUrl(rawUrl: String?): Boolean {
+        val trimmed = rawUrl?.trim().takeUnless { it.isNullOrBlank() } ?: return false
+        val lower = trimmed.lowercase(Locale.ROOT)
+        if (!lower.startsWith("http://") && !lower.startsWith("https://")) return false
+        val beforeFragment = lower.substringBefore('#')
+        val pathOnly = beforeFragment.substringBefore('?')
+        return pathOnly.endsWith(".m3u8") || beforeFragment.contains(".m3u8")
+    }
+
+    fun parseDirectOrKick(rawInput: String?): KickLink? {
+        val candidate = extractUrlFromText(rawInput) ?: return null
+        if (isDirectHlsUrl(candidate)) {
+            return KickLink.DirectHls(url = candidate)
+        }
+        parse(candidate)?.let { return it }
+        // If the user typed a bare channel name (no scheme, no slashes, no spaces), treat it as a Kick channel
+        val trimmed = rawInput?.trim().orEmpty()
+        if (trimmed.isNotBlank() &&
+            !trimmed.contains("://") &&
+            !trimmed.contains('/') &&
+            !trimmed.contains('.') &&
+            trimmed.lowercase(Locale.ROOT) !in RESERVED_SEGMENTS &&
+            isValidIdentifier(trimmed)
+        ) {
+            return KickLink.User(channelLogin = trimmed)
+        }
+        return null
+    }
 
     fun parse(rawUrl: String?): KickLink? {
         val trimmed = rawUrl?.trim().takeUnless { it.isNullOrBlank() } ?: return null

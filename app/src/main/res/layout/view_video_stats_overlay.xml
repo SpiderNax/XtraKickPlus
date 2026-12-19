@@ -52,8 +52,10 @@
                 android:id="@+id/opacityButton"
                 android:layout_width="28dp"
                 android:layout_height="28dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="@drawable/tv_item_focus_background"
+                android:clickable="true"
                 android:contentDescription="@string/video_stats_toggle_opacity"
+                android:focusable="true"
                 android:padding="5dp"
                 android:src="@drawable/ic_opacity_24"
                 app:tint="#D9FFFFFF" />
@@ -62,8 +64,10 @@
                 android:id="@+id/compactButton"
                 android:layout_width="28dp"
                 android:layout_height="28dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="@drawable/tv_item_focus_background"
+                android:clickable="true"
                 android:contentDescription="@string/video_stats_toggle_compact"
+                android:focusable="true"
                 android:padding="5dp"
                 android:src="@drawable/ic_minimize_24"
                 app:tint="#D9FFFFFF" />
@@ -72,8 +76,10 @@
                 android:id="@+id/copyButton"
                 android:layout_width="28dp"
                 android:layout_height="28dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="@drawable/tv_item_focus_background"
+                android:clickable="true"
                 android:contentDescription="@string/video_stats_copied"
+                android:focusable="true"
                 android:padding="5dp"
                 android:src="@drawable/baseline_content_copy_24"
                 app:tint="#D9FFFFFF" />
@@ -82,8 +88,10 @@
                 android:id="@+id/closeButton"
                 android:layout_width="28dp"
                 android:layout_height="28dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="@drawable/tv_item_focus_background"
+                android:clickable="true"
                 android:contentDescription="@android:string/cancel"
+                android:focusable="true"
                 android:padding="5dp"
                 android:src="@drawable/baseline_close_24"
                 app:tint="#D9FFFFFF" />
@@ -164,8 +172,10 @@
                 android:layout_width="16dp"
                 android:layout_height="16dp"
                 android:layout_marginStart="6dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="@drawable/tv_item_focus_background"
+                android:clickable="true"
                 android:contentDescription="@string/video_stats_toggle_compact"
+                android:focusable="true"
                 android:padding="2dp"
                 android:src="@drawable/ic_expand_24"
                 app:tint="#80FFFFFF" />
@@ -175,8 +185,10 @@
                 android:layout_width="16dp"
                 android:layout_height="16dp"
                 android:layout_marginStart="3dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="@drawable/tv_item_focus_background"
+                android:clickable="true"
                 android:contentDescription="@android:string/cancel"
+                android:focusable="true"
                 android:padding="2dp"
                 android:src="@drawable/baseline_close_24"
                 app:tint="#80FFFFFF" />
@@ -515,6 +527,37 @@
                     android:textSize="10.5sp"
                     android:textStyle="bold"
                     tools:text="Amazon IVS 1.55.0" />
+            </LinearLayout>
+
+            <!-- Active Stream URL -->
+            <LinearLayout
+                android:id="@+id/rowStreamUrl"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingVertical="1.5dp"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:singleLine="true"
+                    android:text="@string/stat_stream_url"
+                    android:textColor="#A6FFFFFF"
+                    android:textSize="10sp" />
+
+                <TextView
+                    android:id="@+id/valStreamUrl"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="middle"
+                    android:fontFamily="monospace"
+                    android:maxLines="2"
+                    android:textColor="#CCFFFFFF"
+                    android:textSize="9.5sp"
+                    tools:text="https://fa723fc1b171.us-west-2.playback.live-video.net/api/video/v1/.../master.m3u8" />
             </LinearLayout>
 
         </LinearLayout>

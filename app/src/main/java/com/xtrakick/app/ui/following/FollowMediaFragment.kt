@@ -25,6 +25,7 @@ import com.xtrakick.app.ui.main.KickDailyRewardDialog
 import com.xtrakick.app.ui.main.MainActivity
 import com.xtrakick.app.ui.search.SearchPagerFragmentDirections
 import com.xtrakick.app.util.AppConstants
+import com.xtrakick.app.util.isTvDevice
 import com.xtrakick.app.util.getAlertDialogBuilder
 import com.xtrakick.app.util.prefs
 import com.xtrakick.app.util.tokenPrefs
@@ -94,6 +95,9 @@ class FollowMediaFragment : Fragment(), Scrollable, FragmentHost, KickFollowImpo
             val isRewardsEnabled = requireContext().prefs().getBoolean(AppConstants.KICK_DAILY_REWARDS_ENABLED, true)
             toolbar.menu.findItem(R.id.login).title = if (isLoggedIn) getString(R.string.log_out) else getString(R.string.log_in)
             toolbar.menu.findItem(R.id.importKickFollowed)?.isVisible = isLoggedIn
+            if (requireContext().isTvDevice()) {
+                toolbar.menu.findItem(R.id.createStreamShortcut)?.isVisible = false
+            }
             updateDailyRewardMenuButton()
             viewLifecycleOwner.lifecycleScope.launch {
                 viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -104,6 +108,14 @@ class FollowMediaFragment : Fragment(), Scrollable, FragmentHost, KickFollowImpo
             }
             toolbar.setOnMenuItemClickListener { menuItem ->
                 when (menuItem.itemId) {
+                    R.id.openStreamUrl -> {
+                        activity.showOpenStreamUrlDialog()
+                        true
+                    }
+                    R.id.createStreamShortcut -> {
+                        activity.showCreateStreamShortcutDialog()
+                        true
+                    }
                     R.id.search -> {
                         findNavController().navigate(SearchPagerFragmentDirections.actionGlobalSearchPagerFragment())
                         true
@@ -118,6 +130,10 @@ class FollowMediaFragment : Fragment(), Scrollable, FragmentHost, KickFollowImpo
                     }
                     R.id.collectibles -> {
                         activity.navigateTo(R.id.collectiblesFragment)
+                        true
+                    }
+                    R.id.statistics -> {
+                        activity.navigateTo(R.id.statisticsFragment)
                         true
                     }
                     R.id.login -> {

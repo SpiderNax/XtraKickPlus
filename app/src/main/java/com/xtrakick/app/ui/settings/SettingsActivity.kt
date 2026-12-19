@@ -77,6 +77,7 @@ import com.xtrakick.app.util.CrashReports
 import com.xtrakick.app.util.KickApiHelper
 import com.xtrakick.app.util.KickOAuthConfig
 import com.xtrakick.app.util.applyTheme
+import com.xtrakick.app.util.isTvDevice
 import com.xtrakick.app.util.chat.ChatBackgroundUtils
 import com.xtrakick.app.util.clearPendingUpdateDownload
 import com.xtrakick.app.util.consumePendingUpdateDownloadIfPermitted
@@ -286,6 +287,7 @@ class SettingsActivity : BaseStateActivity() {
 
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             setPreferencesFromResource(R.xml.root_preferences, rootKey)
+            hidePreferencesOnTv("action_open_supported_links", "nav_download_settings")
             updateAccountSummary()
             findPreference<Preference>("nav_api_token_settings")?.setOnPreferenceClickListener {
                 requireActivity().findViewById<AppBarLayout>(R.id.appBar)?.setExpanded(true)
@@ -370,6 +372,11 @@ class SettingsActivity : BaseStateActivity() {
 
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             setPreferencesFromResource(R.xml.notifications_preferences, rootKey)
+            hidePreferencesOnTv(
+                "category_livestream_alerts",
+                AppConstants.LIVE_NOTIFICATIONS_ENABLED,
+                AppConstants.LIVE_NOTIFICATIONS_POLLING_BACKUP,
+            )
             findPreference<SwitchPreferenceCompat>(AppConstants.LIVE_NOTIFICATIONS_ENABLED)?.setOnPreferenceChangeListener { _, newValue ->
                 val context = requireContext()
                 val enabled = newValue as Boolean
@@ -444,6 +451,10 @@ class SettingsActivity : BaseStateActivity() {
     class MultiPovSettingsFragment : MaterialPreferenceFragment() {
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             setPreferencesFromResource(R.xml.multipov_preferences, rootKey)
+            hidePreferencesOnTv(
+                AppConstants.MULTIPOV_RESIZABLE_SPLIT,
+                AppConstants.MULTIPOV_PIP_FOCUSED,
+            )
         }
 
         override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -455,6 +466,13 @@ class SettingsActivity : BaseStateActivity() {
     class AppearanceSettingsFragment : MaterialPreferenceFragment() {
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             setPreferencesFromResource(R.xml.appearance_preferences, rootKey)
+            hidePreferencesOnTv(
+                AppConstants.PORTRAIT_COLUMN_COUNT,
+                AppConstants.UI_DRAW_BEHIND_CUTOUTS,
+                AppConstants.UI_THEME_FOLLOW_SYSTEM,
+                AppConstants.UI_THEME_DARK_ON,
+                AppConstants.UI_THEME_DARK_OFF,
+            )
             findPreference<ListPreference>(AppConstants.APP_LANGUAGE)?.apply {
                 isPersistent = false
                 val appLocales = AppCompatDelegate.getApplicationLocales()
@@ -713,6 +731,13 @@ class SettingsActivity : BaseStateActivity() {
             requireContext().playerDefaultQuality(cellular = false)
             requireContext().playerDefaultQuality(cellular = true)
             setPreferencesFromResource(R.xml.player_overview_preferences, rootKey)
+            hidePreferencesOnTv(
+                AppConstants.PLAYER_DEFAULT_CELLULAR_QUALITY,
+                AppConstants.PLAYER_SENSOR_ROTATE,
+                AppConstants.PLAYER_HANDLE_AUDIO_BECOMING_NOISY,
+                "category_background_and_pip",
+                "nav_player_background_settings",
+            )
             val changeListener = Preference.OnPreferenceChangeListener { _, _ ->
                 (requireActivity() as? SettingsActivity)?.setResult()
                 true
@@ -861,6 +886,7 @@ class SettingsActivity : BaseStateActivity() {
 
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             setPreferencesFromResource(R.xml.advanced_preferences, rootKey)
+            hidePreferencesOnTv("action_backup_settings", "action_restore_settings")
             for (key in listOf(AppConstants.USAGE_STATS_ENABLED, AppConstants.CRASH_REPORTS_ENABLED)) {
                 findPreference<Preference>(key)?.setOnPreferenceChangeListener { _, value ->
                     if (value == false) {
@@ -897,20 +923,44 @@ class SettingsActivity : BaseStateActivity() {
             }
             findPreference<Preference>("action_backup_settings")?.setOnPreferenceClickListener {
                 val date = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
-                backupResultLauncher?.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "application/zip"
-                    putExtra(Intent.EXTRA_TITLE, "xtrakick_backup_$date.zip")
-                })
+                try {
+                    backupResultLauncher?.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/zip"
+                        putExtra(Intent.EXTRA_TITLE, "xtrakick_backup_$date.zip")
+                    })
+                } catch (_: android.content.ActivityNotFoundException) {
+                    Toast.makeText(requireContext(), R.string.backup_no_file_manager, Toast.LENGTH_LONG).show()
+                }
                 true
             }
             findPreference<Preference>("action_restore_settings")?.setOnPreferenceClickListener {
-                restoreResultLauncher?.launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-                    type = "*/*"
-                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                })
+                try {
+                    restoreResultLauncher?.launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                        type = "*/*"
+                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    })
+                } catch (_: android.content.ActivityNotFoundException) {
+                    Toast.makeText(requireContext(), R.string.backup_no_file_manager, Toast.LENGTH_LONG).show()
+                }
+                true
+            }
+            findPreference<Preference>("action_reset_settings_default")?.setOnPreferenceClickListener {
+                val ctx = requireContext()
+                ctx.getAlertDialogBuilder()
+                    .setTitle(R.string.reset_settings_default)
+                    .setMessage(R.string.reset_settings_default_confirm)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.reset_settings_default_action) { _, _ ->
+                        ctx.prefs().edit().clear().apply()
+                        com.xtrakick.app.util.StreamShortcutsManager.syncDynamicShortcuts(ctx)
+                        (activity as? SettingsActivity)?.setResult()
+                        Toast.makeText(ctx, R.string.reset_settings_default_success, Toast.LENGTH_SHORT).show()
+                        activity?.recreate()
+                    }
+                    .show()
                 true
             }
             findPreference<SwitchPreferenceCompat>(AppConstants.PLAYER_STREAM_PROXY)?.onPreferenceChangeListener = changeListener
@@ -1155,6 +1205,19 @@ class SettingsActivity : BaseStateActivity() {
     class PlayerButtonSettingsFragment : MaterialPreferenceFragment() {
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             setPreferencesFromResource(R.xml.player_button_preferences, rootKey)
+            if (requireContext().isTvDevice()) {
+                findPreference<Preference>("playerRewindV2")?.dependency = null
+                findPreference<Preference>("playerForwardV2")?.dependency = null
+                hidePreferencesOnTv(
+                    AppConstants.PLAYER_DOUBLETAP,
+                    AppConstants.PLAYER_HOLD_TO_SPEED,
+                    AppConstants.PLAYER_MOVE_FREELY,
+                    AppConstants.PLAYER_ROUNDED_CORNER_PADDING,
+                    AppConstants.PLAYER_MINIMIZE,
+                    AppConstants.PLAYER_FULLSCREEN,
+                    AppConstants.PLAYER_SHOW_STREAM_NOTIFICATION_SEEKBAR,
+                )
+            }
             findPreference<SwitchPreferenceCompat>(AppConstants.PLAYER_ROUNDED_CORNER_PADDING)?.apply {
                 isVisible = requireContext().settingAvailable(key)
             }
@@ -1621,6 +1684,7 @@ class SettingsActivity : BaseStateActivity() {
 
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             setPreferencesFromResource(R.xml.download_preferences, rootKey)
+            hidePreferencesOnTv(AppConstants.DOWNLOAD_WIFI_ONLY)
             findPreference<Preference>("action_import_app_downloads")?.setOnPreferenceClickListener {
                 viewModel.importDownloads()
                 true
@@ -1731,7 +1795,7 @@ class SettingsActivity : BaseStateActivity() {
             findPreference<SwitchPreferenceCompat>("update_use_browser")?.setOnPreferenceChangeListener { _, newValue ->
                 val switchingToInAppUpdates = newValue == false
                 if (switchingToInAppUpdates &&
-                    requireContext().prefs().getBoolean(AppConstants.UPDATE_CHECK_ENABLED, true) &&
+                    requireContext().prefs().getBoolean(AppConstants.UPDATE_CHECK_ENABLED, false) &&
                     !requireContext().packageManager.canRequestPackageInstalls()
                 ) {
                     try {
@@ -1752,4 +1816,9 @@ class SettingsActivity : BaseStateActivity() {
             setupStandardListBehavior()
         }
     }
+}
+
+private fun androidx.preference.PreferenceFragmentCompat.hidePreferencesOnTv(vararg keys: String) {
+    if (!requireContext().isTvDevice()) return
+    keys.forEach { key -> findPreference<Preference>(key)?.isVisible = false }
 }

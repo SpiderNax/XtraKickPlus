@@ -391,7 +391,7 @@ class IvsPlayerService : Service() {
             watchOwner.onRewardsToggle(enabled)
             multiPovWatchCoordinator.onRewardsToggle(enabled)
         } else if (key == AppConstants.PLAYER_AUDIO_FOCUS) {
-            if (prefs().getBoolean(AppConstants.PLAYER_AUDIO_FOCUS, true)) {
+            if (prefs().getBoolean(AppConstants.PLAYER_AUDIO_FOCUS, false)) {
                 if (playbackRequested && !isPaused) requestAudioFocus()
             } else {
                 abandonAudioFocus()
@@ -733,7 +733,7 @@ class IvsPlayerService : Service() {
     }
 
     private fun requestAudioFocus(): Boolean {
-        if (!prefs().getBoolean(AppConstants.PLAYER_AUDIO_FOCUS, true)) {
+        if (!prefs().getBoolean(AppConstants.PLAYER_AUDIO_FOCUS, false)) {
             return true
         }
         val am = audioManager ?: (getSystemService(Context.AUDIO_SERVICE) as AudioManager).also { audioManager = it }

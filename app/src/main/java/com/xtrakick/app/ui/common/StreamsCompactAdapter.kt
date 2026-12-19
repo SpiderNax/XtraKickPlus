@@ -64,6 +64,7 @@ class StreamsCompactAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PagingViewHolder {
         val binding = FragmentStreamsListItemCompactBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        binding.root.apply { com.xtrakick.app.util.applyTvCardFocusBehavior(this) }
         return PagingViewHolder(binding, fragment, showGame)
     }
 

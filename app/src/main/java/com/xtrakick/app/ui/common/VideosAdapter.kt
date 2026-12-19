@@ -65,6 +65,7 @@ class VideosAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PagingViewHolder {
         val binding = FragmentVideosListItemBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        com.xtrakick.app.util.applyTvCardFocusBehavior(binding.root)
         return PagingViewHolder(binding, fragment, showGame, showChannel)
     }
 

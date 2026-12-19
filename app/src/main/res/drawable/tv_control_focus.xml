@@ -2,18 +2,18 @@
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_focused="true" android:state_pressed="true">
         <shape android:shape="oval">
-            <solid android:color="#66FFFFFF" />
+            <solid android:color="#6653FC18" />
             <stroke
-                android:width="2dp"
-                android:color="#FFFFFF" />
+                android:width="2.5dp"
+                android:color="#53FC18" />
         </shape>
     </item>
     <item android:state_focused="true">
         <shape android:shape="oval">
-            <solid android:color="#33FFFFFF" />
+            <solid android:color="#3353FC18" />
             <stroke
-                android:width="2dp"
-                android:color="#FFFFFF" />
+                android:width="2.5dp"
+                android:color="#53FC18" />
         </shape>
     </item>
     <item android:drawable="@android:color/transparent" />

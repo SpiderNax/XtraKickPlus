@@ -49,6 +49,7 @@ class StreamsCompactListAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val binding = FragmentStreamsListItemCompactBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        com.xtrakick.app.util.applyTvCardFocusBehavior(binding.root)
         return ViewHolder(binding, fragment, showGame)
     }
 

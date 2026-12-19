@@ -30,6 +30,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -52,7 +54,13 @@ class AuthRepository @Inject constructor(
 ) {
     companion object {
         internal const val KICK_AUTH_REQUEST_TIMEOUT_MS = 15_000L
+        private const val KICK_DIRECT_TOKEN_URL = "https://id.kick.com/oauth/token"
+        private const val KICK_DIRECT_REVOKE_URL = "https://id.kick.com/oauth/revoke"
+        private const val KICK_DIRECT_INTROSPECT_URL = "https://api.kick.com/public/v1/token/introspect"
     }
+
+    private fun isDirectKickOAuthConfigured(): Boolean =
+        BuildConfig.KICK_CLIENT_ID.isNotBlank() && BuildConfig.KICK_CLIENT_SECRET.isNotBlank()
 
     private val kickAuthOkHttpClient: OkHttpClient by lazy {
         okHttpClient.newBuilder()
@@ -68,6 +76,26 @@ class AuthRepository @Inject constructor(
         backendBaseUrl: String,
         request: KickBackendExchangeRequest
     ): KickOAuthTokenResponse = withContext(Dispatchers.IO) {
+        if (isDirectKickOAuthConfigured()) {
+            return@withContext executeRequest(isBackendRequest = false) {
+                val formBody = FormBody.Builder()
+                    .add("grant_type", "authorization_code")
+                    .add("client_id", BuildConfig.KICK_CLIENT_ID)
+                    .add("client_secret", BuildConfig.KICK_CLIENT_SECRET)
+                    .add("redirect_uri", request.redirectUri)
+                    .add("code_verifier", request.codeVerifier)
+                    .add("code", request.code)
+                    .build()
+                val raw = executeOkHttp(
+                    Request.Builder()
+                        .url(KICK_DIRECT_TOKEN_URL)
+                        .header("Accept", "application/json")
+                        .post(formBody)
+                        .build()
+                )
+                json.decodeFromString(raw)
+            }
+        }
         executeRequest(isBackendRequest = true) {
             val url = buildBackendUrl(backendBaseUrl, "exchange")
             val body = json.encodeToString(request)
@@ -80,6 +108,24 @@ class AuthRepository @Inject constructor(
         backendBaseUrl: String,
         request: KickBackendRefreshRequest
     ): KickOAuthTokenResponse = withContext(Dispatchers.IO) {
+        if (isDirectKickOAuthConfigured()) {
+            return@withContext executeRequest(isBackendRequest = false) {
+                val formBody = FormBody.Builder()
+                    .add("grant_type", "refresh_token")
+                    .add("client_id", BuildConfig.KICK_CLIENT_ID)
+                    .add("client_secret", BuildConfig.KICK_CLIENT_SECRET)
+                    .add("refresh_token", request.refreshToken)
+                    .build()
+                val raw = executeOkHttp(
+                    Request.Builder()
+                        .url(KICK_DIRECT_TOKEN_URL)
+                        .header("Accept", "application/json")
+                        .post(formBody)
+                        .build()
+                )
+                json.decodeFromString(raw)
+            }
+        }
         executeRequest(isBackendRequest = true) {
             val url = buildBackendUrl(backendBaseUrl, "refresh")
             val body = json.encodeToString(request)
@@ -92,6 +138,22 @@ class AuthRepository @Inject constructor(
         backendBaseUrl: String,
         request: KickBackendRevokeRequest
     ) = withContext(Dispatchers.IO) {
+        if (isDirectKickOAuthConfigured()) {
+            executeRequest(isBackendRequest = false) {
+                val urlBuilder = KICK_DIRECT_REVOKE_URL.toHttpUrlOrNull()!!.newBuilder()
+                    .addQueryParameter("token", request.token)
+                request.tokenTypeHint?.takeIf { it.isNotBlank() }?.let {
+                    urlBuilder.addQueryParameter("token_hint_type", it)
+                }
+                executeOkHttp(
+                    Request.Builder()
+                        .url(urlBuilder.build())
+                        .post("".toRequestBody("application/x-www-form-urlencoded".toMediaTypeOrNull()))
+                        .build()
+                )
+            }
+            return@withContext
+        }
         executeRequest(isBackendRequest = true) {
             val url = buildBackendUrl(backendBaseUrl, "revoke")
             val body = json.encodeToString(request)
@@ -104,6 +166,21 @@ class AuthRepository @Inject constructor(
         backendBaseUrl: String,
         request: KickBackendIntrospectRequest
     ): KickTokenIntrospectResponse = withContext(Dispatchers.IO) {
+        if (isDirectKickOAuthConfigured()) {
+            return@withContext executeRequest(isBackendRequest = false) {
+                val raw = executeOkHttp(
+                    Request.Builder()
+                        .url(KICK_DIRECT_INTROSPECT_URL)
+                        .header("Authorization", "Bearer ${request.token}")
+                        .header("Accept", "application/json")
+                        .post("".toRequestBody("application/json".toMediaTypeOrNull()))
+                        .build()
+                )
+                val root = json.parseToJsonElement(raw).jsonObject
+                val payload = root["data"]?.jsonObject ?: root
+                json.decodeFromString(KickTokenIntrospectResponse.serializer(), payload.toString())
+            }
+        }
         executeRequest(isBackendRequest = true) {
             val url = buildBackendUrl(backendBaseUrl, "introspect")
             val body = json.encodeToString(request)

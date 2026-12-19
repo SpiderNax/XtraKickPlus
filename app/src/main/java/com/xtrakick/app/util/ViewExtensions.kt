@@ -2,6 +2,7 @@ package com.xtrakick.app.util
 
 import android.graphics.Rect
 import android.view.View
+import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.appbar.AppBarLayout
@@ -48,5 +49,21 @@ fun ViewPager2.reduceDragSensitivity() {
         val touchSlop = touchSlopField.get(recyclerView) as Int
         touchSlopField.set(recyclerView, touchSlop * 2)
     } catch (e: Exception) {
+    }
+}
+
+fun applyTvCardFocusBehavior(card: ViewGroup) {
+    if (!card.context.isTvDevice()) return
+    card.isFocusable = true
+    card.isClickable = true
+    card.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+    val liftPx = 8f * card.resources.displayMetrics.density
+    card.setOnFocusChangeListener { v, hasFocus ->
+        v.animate()
+            .scaleX(if (hasFocus) 1.03f else 1.0f)
+            .scaleY(if (hasFocus) 1.03f else 1.0f)
+            .translationZ(if (hasFocus) liftPx else 0f)
+            .setDuration(120L)
+            .start()
     }
 }

@@ -6,7 +6,7 @@
         app:iconSpaceReserved="false" />
 
     <ListPreference
-        android:defaultValue="1080p60"
+        android:defaultValue="720p60"
         android:entries="@array/playerQualityEntries"
         android:entryValues="@array/playerQualityValues"
         android:key="player_defaultquality"
@@ -16,7 +16,7 @@
         app:singleLineTitle="false" />
 
     <ListPreference
-        android:defaultValue="1080p60"
+        android:defaultValue="360"
         android:entries="@array/playerQualityEntries"
         android:entryValues="@array/playerQualityValues"
         android:key="player_default_cellular_quality"
@@ -48,7 +48,7 @@
         app:singleLineTitle="false" />
 
     <SwitchPreferenceCompat
-        android:defaultValue="true"
+        android:defaultValue="false"
         android:key="player_audio_focus"
         android:title="@string/use_audio_focus"
         app:iconSpaceReserved="false"
@@ -68,7 +68,16 @@
         app:iconSpaceReserved="false"
         app:singleLineTitle="false" />
 
+    <SwitchPreferenceCompat
+        android:defaultValue="true"
+        android:key="player_sensor_rotate"
+        android:summary="@string/player_sensor_rotate_summary"
+        android:title="@string/player_sensor_rotate"
+        app:iconSpaceReserved="false"
+        app:singleLineTitle="false" />
+
     <PreferenceCategory
+        android:key="category_background_and_pip"
         android:title="@string/background_and_pip"
         app:iconSpaceReserved="false" />
 

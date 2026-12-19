@@ -11,11 +11,15 @@
         app:showAsAction="ifRoom"
         tools:visible="true" />
     <item
-        android:id="@+id/search"
-        android:icon="@drawable/baseline_search_black_24"
-        android:title="@string/search"
+        android:id="@+id/openStreamUrl"
+        android:icon="@drawable/ic_link_24"
+        android:title="@string/open_stream_url"
         app:iconTint="?attr/colorControlNormal"
-        app:showAsAction="ifRoom" />
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/createStreamShortcut"
+        android:icon="@drawable/ic_add_shortcut_24"
+        android:title="@string/create_stream_shortcut" />
     <item
         android:id="@+id/dailyReward"
         android:icon="@drawable/baseline_card_giftcard_black_24"
@@ -25,11 +29,11 @@
         app:showAsAction="always"
         tools:visible="true" />
     <item
-        android:id="@+id/settings"
-        android:title="@string/settings" />
-    <item
-        android:id="@+id/login"
-        android:title="@string/log_in" />
+        android:id="@+id/search"
+        android:icon="@drawable/baseline_search_black_24"
+        android:title="@string/search"
+        app:iconTint="?attr/colorControlNormal"
+        app:showAsAction="always" />
     <item
         android:id="@+id/importKickFollowed"
         android:title="@string/import_kick_followed"
@@ -54,4 +58,14 @@
         android:id="@+id/collectibles"
         android:icon="@drawable/ic_collectibles_24"
         android:title="@string/collectibles_title" />
+    <item
+        android:id="@+id/statistics"
+        android:icon="@drawable/ic_bar_chart_24"
+        android:title="@string/statistics_title" />
+    <item
+        android:id="@+id/settings"
+        android:title="@string/settings" />
+    <item
+        android:id="@+id/login"
+        android:title="@string/log_in" />
 </menu>

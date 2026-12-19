@@ -42,6 +42,7 @@ class FollowedChannelsAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PagingViewHolder {
         val binding = FragmentFollowedChannelsListItemBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        com.xtrakick.app.util.applyTvCardFocusBehavior(binding.root)
         return PagingViewHolder(binding, fragment)
     }
 

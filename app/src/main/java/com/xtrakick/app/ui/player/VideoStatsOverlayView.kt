@@ -223,6 +223,7 @@ class VideoStatsOverlayView @JvmOverloads constructor(
                 updateRow(rowCodecs, valCodecs, stats.codecs)
                 updateRow(rowProtocol, valProtocol, stats.protocol)
                 updateRow(rowBackendVersion, valBackendVersion, stats.backendVersion)
+                updateRow(rowStreamUrl, valStreamUrl, stats.streamUrl)
             }
         }
     }
