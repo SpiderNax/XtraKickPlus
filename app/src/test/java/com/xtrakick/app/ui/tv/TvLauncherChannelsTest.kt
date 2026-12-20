@@ -185,4 +185,13 @@ class TvLauncherChannelsTest {
             ),
         )
     }
+
+    @Test
+    fun posterProvider_sanitizesKeysAndValidatesFileNames() {
+        assertEquals("live_xqc_123.jpg", TvPosterContentProvider.fileNameForKey("live_xqc_123"))
+        assertEquals("live_foo_bar.jpg", TvPosterContentProvider.fileNameForKey("live/foo..bar"))
+        assertTrue(TvPosterContentProvider.SAFE_FILE_NAME.matches("live_xqc_123.jpg"))
+        assertTrue(!TvPosterContentProvider.SAFE_FILE_NAME.matches("../secret.jpg"))
+        assertTrue(!TvPosterContentProvider.SAFE_FILE_NAME.matches("foo/bar.jpg"))
+    }
 }

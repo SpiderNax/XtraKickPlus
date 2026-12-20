@@ -28,6 +28,7 @@ import com.xtrakick.app.SettingsNavGraphDirections
 import com.xtrakick.app.model.ui.SettingsSearchItem
 import com.xtrakick.app.ui.view.SafeLinearLayoutManager
 import com.xtrakick.app.util.AppConstants
+import com.xtrakick.app.util.isTvDevice
 import com.xtrakick.app.util.playerDefaultQuality
 import com.xtrakick.app.util.prefs
 
@@ -235,5 +236,6 @@ internal fun Context.settingAvailable(key: String?): Boolean = when (key) {
     AppConstants.UI_DRAW_BEHIND_CUTOUTS, AppConstants.PLAYER_AUDIO_COMPRESSOR_BUTTON -> Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
     in pipSettingKeys -> Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
         packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+    "category_android_tv", AppConstants.TV_HOME_CHANNEL_ENABLED, "tv_home_channel_refresh" -> isTvDevice()
     else -> true
 }

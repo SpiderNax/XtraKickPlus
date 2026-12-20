@@ -260,6 +260,13 @@
                 android:resource="@xml/downloads_file_paths" />
         </provider>
 
+        <!-- Read-only cached 16:9 JPEG posters for Android TV / Google TV launcher rows. -->
+        <provider
+            android:name=".ui.tv.TvPosterContentProvider"
+            android:authorities="${applicationId}.tv-posters"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
+
         <receiver
             android:name=".ui.player.MediaButtonReceiver"
             android:exported="true">

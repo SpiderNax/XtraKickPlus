@@ -23,7 +23,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.util.Locale
 
 /**
@@ -78,7 +83,7 @@ object TvLauncherChannels {
         }
     }
 
-    internal fun writeFollowedChannel(
+    internal suspend fun writeFollowedChannel(
         context: Context,
         streams: List<Stream>,
         forceRequestBrowsable: Boolean = false,
@@ -88,6 +93,22 @@ object TvLauncherChannels {
         val prefs = context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
         val channelId = getOrCreateFollowedChannel(context, prefs, forceRequestBrowsable) ?: return
 
+        val capped = streams.filter { !it.channelLogin.isNullOrBlank() }.take(MAX_LIVE_PROGRAMS)
+        val stampBucket = nowMs / THUMBNAIL_BUCKET_MS
+        val posterSemaphore = Semaphore(4)
+        val cachedPosters = coroutineScope {
+            capped.map { stream ->
+                async {
+                    posterSemaphore.withPermit {
+                        cacheStreamPoster(context, stream, stampBucket)
+                    }
+                }
+            }.awaitAll()
+        }
+
+        val keptFiles = cachedPosters.mapNotNull { it?.first }.toSet()
+        runSafely { TvPosterContentProvider.pruneUnused(context, "live_", keptFiles) }
+
         runSafely {
             resolver.delete(
                 TvContract.buildPreviewProgramsUriForChannel(channelId),
@@ -96,9 +117,7 @@ object TvLauncherChannels {
             )
         }
 
-        val capped = streams.filter { !it.channelLogin.isNullOrBlank() }.take(MAX_LIVE_PROGRAMS)
         val total = capped.size
-        val stampBucket = nowMs / THUMBNAIL_BUCKET_MS
         capped.forEachIndexed { index, stream ->
             val values = buildLiveProgramValues(
                 context = context,
@@ -106,6 +125,7 @@ object TvLauncherChannels {
                 stream = stream,
                 weight = (total - index) * 10,
                 stampBucket = stampBucket,
+                posterUriOverride = cachedPosters[index]?.second,
             ) ?: return@forEachIndexed
             runSafely {
                 resolver.insert(TvContract.PreviewPrograms.CONTENT_URI, values)
@@ -113,13 +133,30 @@ object TvLauncherChannels {
         }
     }
 
-    internal fun writeWatchNext(
+    internal suspend fun writeWatchNext(
         context: Context,
         nowMs: Long = System.currentTimeMillis(),
     ) {
         val resolver = context.contentResolver
         val items = TvResumeHistory.list(context).take(MAX_WATCH_NEXT)
         val wantedIds = items.map { "vod_${it.id}" }.toSet()
+
+        val posterSemaphore = Semaphore(4)
+        val cachedPosters = coroutineScope {
+            items.map { item ->
+                async {
+                    posterSemaphore.withPermit {
+                        TvPosterContentProvider.cachePoster(
+                            context = context,
+                            imageUrl = item.thumbnail,
+                            cacheKey = "vod_${item.id}",
+                        )
+                    }
+                }
+            }.awaitAll()
+        }
+        val keptFiles = cachedPosters.mapNotNull { it?.first }.toSet()
+        runSafely { TvPosterContentProvider.pruneUnused(context, "vod_", keptFiles) }
 
         val existing = mutableMapOf<String, Long>()
         runSafely {
@@ -155,6 +192,7 @@ object TvLauncherChannels {
                 context = context,
                 item = item,
                 engagementTimeMs = (item.updatedAt.takeIf { it > 0L } ?: nowMs) - index * 1000L,
+                posterUriOverride = cachedPosters[index]?.second,
             )
             val existingRow = existing[providerId]
             runSafely {
@@ -165,6 +203,24 @@ object TvLauncherChannels {
                 }
             }
         }
+    }
+
+    private suspend fun cacheStreamPoster(
+        context: Context,
+        stream: Stream,
+        stampBucket: Long,
+    ): Pair<String, String>? {
+        val login = stream.channelLogin?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
+        val key = "live_${login}_$stampBucket"
+        val rawThumb = stream.thumbnail?.takeIf { it.isNotBlank() }
+        if (rawThumb != null) {
+            TvPosterContentProvider.cachePoster(context, rawThumb, key)?.let { return it }
+        }
+        val rawLogo = stream.channelLogo?.takeIf { it.isNotBlank() }
+        if (rawLogo != null) {
+            TvPosterContentProvider.cachePoster(context, rawLogo, "${key}_logo")?.let { return it }
+        }
+        return null
     }
 
     internal fun deleteAll(context: Context) {
@@ -214,6 +270,7 @@ object TvLauncherChannels {
             remove(KEY_FOLLOWED_CHANNEL_ID)
             remove(KEY_BROWSABLE_REQUESTED)
         }
+        runSafely { TvPosterContentProvider.clearAll(context) }
     }
 
     internal fun buildLiveProgramValues(
@@ -222,12 +279,13 @@ object TvLauncherChannels {
         stream: Stream,
         weight: Int,
         stampBucket: Long,
+        posterUriOverride: String? = null,
     ): ContentValues? {
         val login = stream.channelLogin?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val name = stream.channelName?.trim()?.takeIf { it.isNotEmpty() } ?: login
         val game = stream.gameName?.trim()?.takeIf { it.isNotEmpty() }
         val cardTitle = if (game != null) "$name · $game" else name
-        val poster = resolvePosterUri(stream, stampBucket)
+        val poster = posterUriOverride?.takeIf { it.isNotBlank() } ?: resolvePosterUri(stream, stampBucket)
         val providerId = buildLiveProviderId(login, stream.id)
         val intentUri = buildLiveIntentUri(context, stream) ?: return null
 
@@ -252,10 +310,12 @@ object TvLauncherChannels {
         context: Context,
         item: TvResumeHistory.ResumeItem,
         engagementTimeMs: Long,
+        posterUriOverride: String? = null,
     ): ContentValues {
         val displayName = item.channelName?.takeIf { it.isNotBlank() } ?: item.channelLogin.orEmpty()
         val title = item.title?.takeIf { it.isNotBlank() } ?: displayName
         val intentUri = buildVodIntentUri(context, item)
+        val poster = posterUriOverride?.takeIf { it.isNotBlank() } ?: item.thumbnail?.takeIf { it.isNotBlank() }
 
         return ContentValues().apply {
             put(
@@ -266,7 +326,7 @@ object TvLauncherChannels {
             put(TvContract.WatchNextPrograms.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS, engagementTimeMs)
             put(TvContract.WatchNextPrograms.COLUMN_TITLE, title)
             put(TvContract.WatchNextPrograms.COLUMN_SHORT_DESCRIPTION, displayName)
-            item.thumbnail?.takeIf { it.isNotBlank() }?.let {
+            poster?.let {
                 put(TvContract.WatchNextPrograms.COLUMN_POSTER_ART_URI, it)
             }
             put(

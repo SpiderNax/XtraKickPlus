@@ -5104,9 +5104,10 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                             if (isTvDevice()) {
                                 val ctx = context
                                 if (ctx != null) {
-                                    val durationSec = com.xtrakick.app.ui.tv.TvResumeHistory.parseDurationToSeconds(
-                                        requireArguments().getString(KEY_DURATION),
-                                    )
+                                    val durationSec = getDuration()?.takeIf { it > 0L }?.div(1000L)
+                                        ?: com.xtrakick.app.ui.tv.TvResumeHistory.parseDurationToSeconds(
+                                            requireArguments().getString(KEY_DURATION),
+                                        )
                                     com.xtrakick.app.ui.tv.TvResumeHistory.record(
                                         context = ctx,
                                         id = id,
