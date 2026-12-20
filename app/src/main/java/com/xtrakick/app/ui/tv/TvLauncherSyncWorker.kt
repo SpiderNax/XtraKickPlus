@@ -22,7 +22,7 @@ import javax.inject.Inject
 
 /**
  * Periodic WorkManager job (every 15 min when network is connected) that keeps the Android TV / Google TV
- * "Followed Live" launcher channel and "Watch Next" VOD row up-to-date even while XtraKickPlus is closed.
+ * "Followed Live" launcher channel up-to-date even while XtraKickPlus is closed.
  */
 @HiltWorker
 class TvLauncherSyncWorker @AssistedInject constructor(
@@ -48,8 +48,6 @@ class TvLauncherSyncWorker @AssistedInject constructor(
                 followedLiveStreamsRepository.loadLiveFollowed(forceRefresh = forceRefresh)
             }
         }.getOrNull()
-
-        TvLauncherChannels.runSafely { TvLauncherChannels.writeWatchNext(applicationContext) }
 
         if (loadResult == null || !loadResult.networkSucceeded) {
             return if (runAttemptCount >= 2) Result.success() else Result.retry()

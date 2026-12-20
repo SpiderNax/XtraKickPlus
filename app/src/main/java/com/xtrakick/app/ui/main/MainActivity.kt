@@ -378,7 +378,6 @@ class MainActivity : BaseStateActivity() {
         }
         if (isTvDevice()) {
             com.xtrakick.app.ui.tv.TvLauncherSyncWorker.schedule(this)
-            com.xtrakick.app.ui.tv.TvLauncherChannels.syncWatchNext(this)
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {

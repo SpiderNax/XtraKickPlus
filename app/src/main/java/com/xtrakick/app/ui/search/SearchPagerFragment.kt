@@ -30,8 +30,10 @@ import com.xtrakick.app.util.getAlertDialogBuilder
 import com.xtrakick.app.util.prefs
 import com.xtrakick.app.util.reduceDragSensitivity
 import com.xtrakick.app.util.observeLift
+import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.tabs.TabLayout
 import com.google.android.material.tabs.TabLayoutMediator
+import com.xtrakick.app.util.isTvDevice
 import com.xtrakick.app.ui.common.observeSortPage
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
@@ -133,6 +135,10 @@ class SearchPagerFragment : BaseNetworkFragment(), FragmentHost {
             val navController = findNavController()
             val appBarConfiguration = AppBarConfiguration(setOf(R.id.rootGamesFragment, R.id.rootTopFragment, R.id.followPagerFragment, R.id.followMediaFragment, R.id.savedPagerFragment, R.id.savedMediaFragment))
             toolbar.setupWithNavController(navController, appBarConfiguration)
+            if (requireContext().isTvDevice()) {
+                (toolbar.layoutParams as? AppBarLayout.LayoutParams)?.scrollFlags = 0
+                (tabLayout.layoutParams as? AppBarLayout.LayoutParams)?.scrollFlags = 0
+            }
             toolbar.setOnMenuItemClickListener { menuItem ->
                 when (menuItem.itemId) {
                     R.id.deleteRecentSearches -> {

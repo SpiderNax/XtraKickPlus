@@ -8,7 +8,6 @@ import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.media.tv.TvContract
-import android.net.Uri
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.content.edit
 import androidx.core.net.toUri
@@ -33,8 +32,7 @@ import java.util.Locale
 
 /**
  * Android TV / Google TV Home Launcher integration:
- * 1. Preview Channel "Followed Live" showing currently live followed Kick streamers.
- * 2. System "Watch Next" row synced with unfinished VODs from [TvResumeHistory].
+ * Preview Channel "Followed Live" showing currently live followed Kick streamers.
  */
 object TvLauncherChannels {
 
@@ -43,12 +41,10 @@ object TvLauncherChannels {
     private const val KEY_BROWSABLE_REQUESTED = "followed_browsable_requested"
     internal const val PROVIDER_FOLLOWED = "xtrakick_followed_live"
     internal const val MAX_LIVE_PROGRAMS = 12
-    internal const val MAX_WATCH_NEXT = 6
     private const val THUMBNAIL_BUCKET_MS = 5 * 60_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var liveSyncJob: Job? = null
-    private var watchNextJob: Job? = null
 
     fun isEnabled(context: Context): Boolean {
         return context.isTvDevice() &&
@@ -65,47 +61,11 @@ object TvLauncherChannels {
         }
     }
 
-    fun syncWatchNext(context: Context) {
-        if (!isEnabled(context)) return
-        val appContext = context.applicationContext
-        watchNextJob?.cancel()
-        watchNextJob = scope.launch {
-            runSafely { writeWatchNext(appContext) }
-        }
-    }
-
     fun deleteAllAsync(context: Context) {
         val appContext = context.applicationContext
         liveSyncJob?.cancel()
-        watchNextJob?.cancel()
         scope.launch {
             runSafely { deleteAll(appContext) }
-        }
-    }
-
-    fun handleWatchNextDismissed(context: Context, programId: Long) {
-        if (programId <= 0L) return
-        val appContext = context.applicationContext
-        scope.launch {
-            runSafely {
-                val uri = TvContract.buildWatchNextProgramUri(programId)
-                val providerId = appContext.contentResolver.query(
-                    uri,
-                    arrayOf(TvContract.WatchNextPrograms.COLUMN_INTERNAL_PROVIDER_ID),
-                    null,
-                    null,
-                    null,
-                )?.use { cursor ->
-                    if (cursor.moveToFirst()) cursor.getString(0) else null
-                }
-                if (providerId != null && providerId.startsWith("vod_")) {
-                    val vodId = providerId.removePrefix("vod_")
-                    if (vodId.isNotEmpty()) {
-                        TvResumeHistory.remove(appContext, vodId, syncLauncher = false)
-                    }
-                }
-                appContext.contentResolver.delete(uri, null, null)
-            }
         }
     }
 
@@ -159,100 +119,6 @@ object TvLauncherChannels {
         }
     }
 
-    internal suspend fun writeWatchNext(
-        context: Context,
-        nowMs: Long = System.currentTimeMillis(),
-    ) {
-        val resolver = context.contentResolver
-        val items = TvResumeHistory.list(context).take(MAX_WATCH_NEXT)
-
-        val posterSemaphore = Semaphore(4)
-        val cachedPosters = coroutineScope {
-            items.map { item ->
-                async {
-                    posterSemaphore.withPermit {
-                        TvPosterContentProvider.cachePoster(
-                            context = context,
-                            imageUrl = item.thumbnail,
-                            cacheKey = "vod_${item.id}",
-                        )
-                    }
-                }
-            }.awaitAll()
-        }
-        val posterUriById = items.mapIndexedNotNull { idx, item ->
-            cachedPosters[idx]?.second?.let { item.id to it }
-        }.toMap()
-        val keptFiles = cachedPosters.mapNotNull { it?.first }.toSet()
-        runSafely { TvPosterContentProvider.pruneUnused(context, "vod_", keptFiles) }
-
-        val existing = mutableMapOf<String, Long>()
-        val dismissedVodIds = mutableSetOf<String>()
-        runSafely {
-            resolver.query(
-                TvContract.WatchNextPrograms.CONTENT_URI,
-                arrayOf(
-                    TvContract.WatchNextPrograms._ID,
-                    TvContract.WatchNextPrograms.COLUMN_INTERNAL_PROVIDER_ID,
-                    TvContract.WatchNextPrograms.COLUMN_BROWSABLE,
-                ),
-                null,
-                null,
-                null,
-            )?.use { cursor ->
-                while (cursor.moveToNext()) {
-                    val id = cursor.getLong(0)
-                    val providerId = cursor.getString(1)
-                    if (providerId != null && providerId.startsWith("vod_")) {
-                        val browsable = cursor.getInt(2)
-                        if (browsable == 0) {
-                            val vodId = providerId.removePrefix("vod_")
-                            if (vodId.isNotEmpty()) {
-                                dismissedVodIds.add(vodId)
-                            }
-                            runSafely { resolver.delete(TvContract.buildWatchNextProgramUri(id), null, null) }
-                        } else {
-                            existing[providerId] = id
-                        }
-                    }
-                }
-            }
-        }
-
-        if (dismissedVodIds.isNotEmpty()) {
-            dismissedVodIds.forEach { vodId ->
-                TvResumeHistory.remove(context, vodId, syncLauncher = false)
-            }
-        }
-
-        val activeItems = items.filter { it.id !in dismissedVodIds }
-        val activeWantedIds = activeItems.map { "vod_${it.id}" }.toSet()
-
-        existing.forEach { (providerId, rowId) ->
-            if (providerId !in activeWantedIds) {
-                runSafely { resolver.delete(TvContract.buildWatchNextProgramUri(rowId), null, null) }
-            }
-        }
-
-        activeItems.forEachIndexed { index, item ->
-            val providerId = "vod_${item.id}"
-            val values = buildWatchNextValues(
-                context = context,
-                item = item,
-                engagementTimeMs = (item.updatedAt.takeIf { it > 0L } ?: nowMs) - index * 1000L,
-                posterUriOverride = posterUriById[item.id],
-            )
-            val existingRow = existing[providerId]
-            runSafely {
-                if (existingRow != null) {
-                    resolver.update(TvContract.buildWatchNextProgramUri(existingRow), values, null, null)
-                } else {
-                    resolver.insert(TvContract.WatchNextPrograms.CONTENT_URI, values)
-                }
-            }
-        }
-    }
-
     private suspend fun cacheStreamPoster(
         context: Context,
         stream: Stream,
@@ -290,26 +156,6 @@ object TvLauncherChannels {
                     if (cursor.getString(1) == PROVIDER_FOLLOWED) {
                         val rowId = cursor.getLong(0)
                         runSafely { resolver.delete(TvContract.buildChannelUri(rowId), null, null) }
-                    }
-                }
-            }
-        }
-        runSafely {
-            resolver.query(
-                TvContract.WatchNextPrograms.CONTENT_URI,
-                arrayOf(
-                    TvContract.WatchNextPrograms._ID,
-                    TvContract.WatchNextPrograms.COLUMN_INTERNAL_PROVIDER_ID,
-                ),
-                null,
-                null,
-                null,
-            )?.use { cursor ->
-                while (cursor.moveToNext()) {
-                    val providerId = cursor.getString(1) ?: continue
-                    if (providerId.startsWith("vod_")) {
-                        val rowId = cursor.getLong(0)
-                        runSafely { resolver.delete(TvContract.buildWatchNextProgramUri(rowId), null, null) }
                     }
                 }
             }
@@ -354,48 +200,6 @@ object TvLauncherChannels {
         }
     }
 
-    internal fun buildWatchNextValues(
-        context: Context,
-        item: TvResumeHistory.ResumeItem,
-        engagementTimeMs: Long,
-        posterUriOverride: String? = null,
-    ): ContentValues {
-        val displayName = item.channelName?.takeIf { it.isNotBlank() } ?: item.channelLogin.orEmpty()
-        val title = item.title?.takeIf { it.isNotBlank() } ?: displayName
-        val intentUri = buildVodIntentUri(context, item)
-        val poster = posterUriOverride?.takeIf { it.isNotBlank() } ?: item.thumbnail?.takeIf { it.isNotBlank() }
-
-        return ContentValues().apply {
-            put(
-                TvContract.WatchNextPrograms.COLUMN_WATCH_NEXT_TYPE,
-                TvContract.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE,
-            )
-            put(TvContract.WatchNextPrograms.COLUMN_TYPE, TvContract.WatchNextPrograms.TYPE_CLIP)
-            put(TvContract.WatchNextPrograms.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS, engagementTimeMs)
-            put(TvContract.WatchNextPrograms.COLUMN_TITLE, title)
-            put(TvContract.WatchNextPrograms.COLUMN_SHORT_DESCRIPTION, displayName)
-            poster?.let {
-                put(TvContract.WatchNextPrograms.COLUMN_POSTER_ART_URI, it)
-            }
-            put(
-                TvContract.WatchNextPrograms.COLUMN_POSTER_ART_ASPECT_RATIO,
-                TvContract.WatchNextPrograms.ASPECT_RATIO_16_9,
-            )
-            put(
-                TvContract.WatchNextPrograms.COLUMN_LAST_PLAYBACK_POSITION_MILLIS,
-                item.positionMs.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
-            )
-            if (item.durationSeconds > 0L) {
-                put(
-                    TvContract.WatchNextPrograms.COLUMN_DURATION_MILLIS,
-                    (item.durationSeconds * 1000L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
-                )
-            }
-            put(TvContract.WatchNextPrograms.COLUMN_INTENT_URI, intentUri)
-            put(TvContract.WatchNextPrograms.COLUMN_INTERNAL_PROVIDER_ID, "vod_${item.id}")
-        }
-    }
-
     internal fun buildLiveIntentUri(context: Context, stream: Stream): String? {
         val login = stream.channelLogin?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         return Intent(context, MainActivity::class.java).apply {
@@ -406,22 +210,6 @@ object TvLauncherChannels {
             putExtra(MainActivity.KEY_STREAM_SOURCE, stream.source ?: AppConstants.KICK)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }.toUri(Intent.URI_INTENT_SCHEME)
-    }
-
-    internal fun buildVodIntentUri(context: Context, item: TvResumeHistory.ResumeItem): String {
-        val seconds = (item.positionMs / 1000L).coerceAtLeast(0L)
-        val vodKey = item.uuid?.takeIf { it.isNotBlank() } ?: item.id
-        val login = item.channelLogin?.trim()?.takeIf { it.isNotEmpty() }
-        val baseUrl = if (login != null) {
-            "https://kick.com/${Uri.encode(login)}/videos/${Uri.encode(vodKey)}"
-        } else {
-            "https://kick.com/video/${Uri.encode(vodKey)}"
-        }
-        val deepLink = "$baseUrl?t=${seconds}s".toUri()
-        return Intent(Intent.ACTION_VIEW, deepLink)
-            .setPackage(context.packageName)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            .toUri(Intent.URI_INTENT_SCHEME)
     }
 
     internal fun resolvePosterUri(stream: Stream, stampBucket: Long): String? {
