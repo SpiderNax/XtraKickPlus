@@ -78,6 +78,7 @@ import com.xtrakick.app.util.KickApiHelper
 import com.xtrakick.app.util.KickOAuthConfig
 import com.xtrakick.app.util.applyTheme
 import com.xtrakick.app.util.isTvDevice
+import com.xtrakick.app.util.pinAppBarsOnTv
 import com.xtrakick.app.util.chat.ChatBackgroundUtils
 import com.xtrakick.app.util.clearPendingUpdateDownload
 import com.xtrakick.app.util.consumePendingUpdateDownloadIfPermitted
@@ -118,6 +119,7 @@ class SettingsActivity : BaseStateActivity() {
         applyTheme()
         binding = ActivitySettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.pinAppBarsOnTv()
         val ignoreCutouts = prefs().getBoolean(AppConstants.UI_DRAW_BEHIND_CUTOUTS, false)
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, windowInsets ->
             val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())

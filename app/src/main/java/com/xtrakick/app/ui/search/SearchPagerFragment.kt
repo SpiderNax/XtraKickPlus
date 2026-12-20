@@ -1,9 +1,12 @@
 package com.xtrakick.app.ui.search
 
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import androidx.appcompat.widget.SearchView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -207,8 +210,33 @@ class SearchPagerFragment : BaseNetworkFragment(), FragmentHost {
                     }
                 }
             }
-            searchView.requestFocus()
-            WindowCompat.getInsetsController(requireActivity().window, searchView).show(WindowInsetsCompat.Type.ime())
+            val searchEditText = searchView.findViewById<EditText>(androidx.appcompat.R.id.search_src_text)
+            fun showSearchKeyboard() {
+                val target: View = searchEditText ?: searchView
+                target.requestFocus()
+                requireContext().getSystemService(InputMethodManager::class.java)
+                    ?.showSoftInput(target, InputMethodManager.SHOW_IMPLICIT)
+                WindowCompat.getInsetsController(requireActivity().window, target).show(WindowInsetsCompat.Type.ime())
+            }
+            searchEditText?.setOnClickListener {
+                showSearchKeyboard()
+            }
+            if (requireContext().isTvDevice()) {
+                searchEditText?.setOnKeyListener { _, keyCode, event ->
+                    if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER) {
+                        if (event.action == KeyEvent.ACTION_UP) {
+                            showSearchKeyboard()
+                        }
+                        true
+                    } else {
+                        false
+                    }
+                }
+            }
+            searchView.setOnClickListener {
+                showSearchKeyboard()
+            }
+            showSearchKeyboard()
             ViewCompat.setOnApplyWindowInsetsListener(view) { _, windowInsets ->
                 val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
                 toolbar.updateLayoutParams<ViewGroup.MarginLayoutParams> {

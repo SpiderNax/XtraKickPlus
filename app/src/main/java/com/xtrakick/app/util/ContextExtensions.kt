@@ -288,6 +288,24 @@ fun Context.isTvDevice(): Boolean {
     return packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
 }
 
+fun android.view.View.pinAppBarsOnTv() {
+    if (!context.isTvDevice()) return
+    if (this is com.google.android.material.appbar.AppBarLayout) {
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            if (child !is com.google.android.material.appbar.CollapsingToolbarLayout) {
+                (child.layoutParams as? com.google.android.material.appbar.AppBarLayout.LayoutParams)?.scrollFlags = 0
+            }
+        }
+        setExpanded(true, false)
+    }
+    if (this is android.view.ViewGroup) {
+        for (i in 0 until childCount) {
+            getChildAt(i).pinAppBarsOnTv()
+        }
+    }
+}
+
 fun Context.isDeviceLockedOrScreenOff(): Boolean {
     try {
         val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager

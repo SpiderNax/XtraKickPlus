@@ -107,6 +107,7 @@ import com.xtrakick.app.util.SavedStreamShortcut
 import com.xtrakick.app.util.StreamShortcutsManager
 import com.xtrakick.app.util.getAlertDialogBuilder
 import com.xtrakick.app.util.isTvDevice
+import com.xtrakick.app.util.pinAppBarsOnTv
 import com.xtrakick.app.util.observeAppUpdateResults
 import com.xtrakick.app.util.prefs
 import com.xtrakick.app.util.savePendingUpdateDownload
@@ -378,6 +379,19 @@ class MainActivity : BaseStateActivity() {
         }
         if (isTvDevice()) {
             com.xtrakick.app.ui.tv.TvLauncherSyncWorker.schedule(this)
+            supportFragmentManager.registerFragmentLifecycleCallbacks(
+                object : androidx.fragment.app.FragmentManager.FragmentLifecycleCallbacks() {
+                    override fun onFragmentViewCreated(
+                        fm: androidx.fragment.app.FragmentManager,
+                        f: androidx.fragment.app.Fragment,
+                        v: View,
+                        savedInstanceState: Bundle?,
+                    ) {
+                        v.pinAppBarsOnTv()
+                    }
+                },
+                true,
+            )
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
