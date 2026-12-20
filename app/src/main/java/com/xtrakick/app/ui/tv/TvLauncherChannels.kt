@@ -18,6 +18,7 @@ import com.xtrakick.app.ui.main.MainActivity
 import com.xtrakick.app.util.AppConstants
 import com.xtrakick.app.util.isTvDevice
 import com.xtrakick.app.util.prefs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -55,7 +56,7 @@ object TvLauncherChannels {
         val snapshot = streams.filter { !it.channelLogin.isNullOrBlank() }.take(MAX_LIVE_PROGRAMS)
         liveSyncJob?.cancel()
         liveSyncJob = scope.launch {
-            runCatching { writeFollowedChannel(appContext, snapshot) }
+            runSafely { writeFollowedChannel(appContext, snapshot) }
         }
     }
 
@@ -64,7 +65,7 @@ object TvLauncherChannels {
         val appContext = context.applicationContext
         watchNextJob?.cancel()
         watchNextJob = scope.launch {
-            runCatching { writeWatchNext(appContext) }
+            runSafely { writeWatchNext(appContext) }
         }
     }
 
@@ -73,7 +74,7 @@ object TvLauncherChannels {
         liveSyncJob?.cancel()
         watchNextJob?.cancel()
         scope.launch {
-            runCatching { deleteAll(appContext) }
+            runSafely { deleteAll(appContext) }
         }
     }
 
@@ -87,7 +88,7 @@ object TvLauncherChannels {
         val prefs = context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
         val channelId = getOrCreateFollowedChannel(context, prefs, forceRequestBrowsable) ?: return
 
-        runCatching {
+        runSafely {
             resolver.delete(
                 TvContract.buildPreviewProgramsUriForChannel(channelId),
                 null,
@@ -106,7 +107,7 @@ object TvLauncherChannels {
                 weight = (total - index) * 10,
                 stampBucket = stampBucket,
             ) ?: return@forEachIndexed
-            runCatching {
+            runSafely {
                 resolver.insert(TvContract.PreviewPrograms.CONTENT_URI, values)
             }
         }
@@ -121,7 +122,7 @@ object TvLauncherChannels {
         val wantedIds = items.map { "vod_${it.id}" }.toSet()
 
         val existing = mutableMapOf<String, Long>()
-        runCatching {
+        runSafely {
             resolver.query(
                 TvContract.WatchNextPrograms.CONTENT_URI,
                 arrayOf(
@@ -144,7 +145,7 @@ object TvLauncherChannels {
 
         existing.forEach { (providerId, rowId) ->
             if (providerId !in wantedIds) {
-                runCatching { resolver.delete(TvContract.buildWatchNextProgramUri(rowId), null, null) }
+                runSafely { resolver.delete(TvContract.buildWatchNextProgramUri(rowId), null, null) }
             }
         }
 
@@ -156,7 +157,7 @@ object TvLauncherChannels {
                 engagementTimeMs = (item.updatedAt.takeIf { it > 0L } ?: nowMs) - index * 1000L,
             )
             val existingRow = existing[providerId]
-            runCatching {
+            runSafely {
                 if (existingRow != null) {
                     resolver.update(TvContract.buildWatchNextProgramUri(existingRow), values, null, null)
                 } else {
@@ -171,9 +172,9 @@ object TvLauncherChannels {
         val prefs = context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
         val savedId = prefs.getLong(KEY_FOLLOWED_CHANNEL_ID, -1L)
         if (savedId > 0L) {
-            runCatching { resolver.delete(TvContract.buildChannelUri(savedId), null, null) }
+            runSafely { resolver.delete(TvContract.buildChannelUri(savedId), null, null) }
         }
-        runCatching {
+        runSafely {
             resolver.query(
                 TvContract.Channels.CONTENT_URI,
                 arrayOf(TvContract.Channels._ID, TvContract.Channels.COLUMN_INTERNAL_PROVIDER_ID),
@@ -184,12 +185,12 @@ object TvLauncherChannels {
                 while (cursor.moveToNext()) {
                     if (cursor.getString(1) == PROVIDER_FOLLOWED) {
                         val rowId = cursor.getLong(0)
-                        runCatching { resolver.delete(TvContract.buildChannelUri(rowId), null, null) }
+                        runSafely { resolver.delete(TvContract.buildChannelUri(rowId), null, null) }
                     }
                 }
             }
         }
-        runCatching {
+        runSafely {
             resolver.query(
                 TvContract.WatchNextPrograms.CONTENT_URI,
                 arrayOf(
@@ -204,7 +205,7 @@ object TvLauncherChannels {
                     val providerId = cursor.getString(1) ?: continue
                     if (providerId.startsWith("vod_")) {
                         val rowId = cursor.getLong(0)
-                        runCatching { resolver.delete(TvContract.buildWatchNextProgramUri(rowId), null, null) }
+                        runSafely { resolver.delete(TvContract.buildWatchNextProgramUri(rowId), null, null) }
                     }
                 }
             }
@@ -358,7 +359,7 @@ object TvLauncherChannels {
             }.getOrDefault(false)
             if (exists) {
                 if (forceRequestBrowsable) {
-                    runCatching { TvContract.requestChannelBrowsable(context, savedId) }
+                    runSafely { TvContract.requestChannelBrowsable(context, savedId) }
                 }
                 return savedId
             }
@@ -384,7 +385,7 @@ object TvLauncherChannels {
         if (existingByProvider != null && existingByProvider > 0L) {
             prefs.edit { putLong(KEY_FOLLOWED_CHANNEL_ID, existingByProvider) }
             if (forceRequestBrowsable) {
-                runCatching { TvContract.requestChannelBrowsable(context, existingByProvider) }
+                runSafely { TvContract.requestChannelBrowsable(context, existingByProvider) }
             }
             return existingByProvider
         }
@@ -406,13 +407,13 @@ object TvLauncherChannels {
         writeChannelLogo(context, channelId)
         if (forceRequestBrowsable || !prefs.getBoolean(KEY_BROWSABLE_REQUESTED, false)) {
             prefs.edit { putBoolean(KEY_BROWSABLE_REQUESTED, true) }
-            runCatching { TvContract.requestChannelBrowsable(context, channelId) }
+            runSafely { TvContract.requestChannelBrowsable(context, channelId) }
         }
         return channelId
     }
 
     private fun writeChannelLogo(context: Context, channelId: Long) {
-        runCatching {
+        runSafely {
             val drawable = AppCompatResources.getDrawable(context, R.mipmap.ic_launcher) ?: return
             val size = 96
             val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -422,6 +423,16 @@ object TvLauncherChannels {
             context.contentResolver.openOutputStream(TvContract.buildChannelLogoUri(channelId))?.use { out ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
             }
+        }
+    }
+
+    internal inline fun runSafely(block: () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // TV provider may be unavailable or deny writes on non-standard launchers.
         }
     }
 }

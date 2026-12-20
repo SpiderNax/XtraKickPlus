@@ -36,7 +36,7 @@ class TvLauncherSyncWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         if (!applicationContext.isTvDevice()) return Result.success()
         if (!TvLauncherChannels.isEnabled(applicationContext)) {
-            runCatching { TvLauncherChannels.deleteAll(applicationContext) }
+            TvLauncherChannels.runSafely { TvLauncherChannels.deleteAll(applicationContext) }
             return Result.success()
         }
 
@@ -49,13 +49,13 @@ class TvLauncherSyncWorker @AssistedInject constructor(
             }
         }.getOrNull()
 
-        runCatching { TvLauncherChannels.writeWatchNext(applicationContext) }
+        TvLauncherChannels.runSafely { TvLauncherChannels.writeWatchNext(applicationContext) }
 
         if (loadResult == null || !loadResult.networkSucceeded) {
             return if (runAttemptCount >= 2) Result.success() else Result.retry()
         }
 
-        runCatching {
+        TvLauncherChannels.runSafely {
             TvLauncherChannels.writeFollowedChannel(
                 context = applicationContext,
                 streams = loadResult.items,
