@@ -99,7 +99,7 @@ object TvResumeHistory {
         }
     }
 
-    fun remove(context: Context, id: String) {
+    fun remove(context: Context, id: String, syncLauncher: Boolean = true) {
         val cleanId = id.trim()
         if (cleanId.isEmpty()) return
         val removed = synchronized(lock) {
@@ -108,7 +108,7 @@ object TvResumeHistory {
             if (didRemove) persist(context, current)
             didRemove
         }
-        if (removed) {
+        if (removed && syncLauncher) {
             TvLauncherChannels.syncWatchNext(context)
         }
     }

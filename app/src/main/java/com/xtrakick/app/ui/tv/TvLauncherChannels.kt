@@ -83,6 +83,32 @@ object TvLauncherChannels {
         }
     }
 
+    fun handleWatchNextDismissed(context: Context, programId: Long) {
+        if (programId <= 0L) return
+        val appContext = context.applicationContext
+        scope.launch {
+            runSafely {
+                val uri = TvContract.buildWatchNextProgramUri(programId)
+                val providerId = appContext.contentResolver.query(
+                    uri,
+                    arrayOf(TvContract.WatchNextPrograms.COLUMN_INTERNAL_PROVIDER_ID),
+                    null,
+                    null,
+                    null,
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+                if (providerId != null && providerId.startsWith("vod_")) {
+                    val vodId = providerId.removePrefix("vod_")
+                    if (vodId.isNotEmpty()) {
+                        TvResumeHistory.remove(appContext, vodId, syncLauncher = false)
+                    }
+                }
+                appContext.contentResolver.delete(uri, null, null)
+            }
+        }
+    }
+
     internal suspend fun writeFollowedChannel(
         context: Context,
         streams: List<Stream>,
@@ -139,7 +165,6 @@ object TvLauncherChannels {
     ) {
         val resolver = context.contentResolver
         val items = TvResumeHistory.list(context).take(MAX_WATCH_NEXT)
-        val wantedIds = items.map { "vod_${it.id}" }.toSet()
 
         val posterSemaphore = Semaphore(4)
         val cachedPosters = coroutineScope {
@@ -155,16 +180,21 @@ object TvLauncherChannels {
                 }
             }.awaitAll()
         }
+        val posterUriById = items.mapIndexedNotNull { idx, item ->
+            cachedPosters[idx]?.second?.let { item.id to it }
+        }.toMap()
         val keptFiles = cachedPosters.mapNotNull { it?.first }.toSet()
         runSafely { TvPosterContentProvider.pruneUnused(context, "vod_", keptFiles) }
 
         val existing = mutableMapOf<String, Long>()
+        val dismissedVodIds = mutableSetOf<String>()
         runSafely {
             resolver.query(
                 TvContract.WatchNextPrograms.CONTENT_URI,
                 arrayOf(
                     TvContract.WatchNextPrograms._ID,
                     TvContract.WatchNextPrograms.COLUMN_INTERNAL_PROVIDER_ID,
+                    TvContract.WatchNextPrograms.COLUMN_BROWSABLE,
                 ),
                 null,
                 null,
@@ -172,27 +202,45 @@ object TvLauncherChannels {
             )?.use { cursor ->
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(0)
-                    val providerId = cursor.getString(1) ?: continue
-                    if (providerId.startsWith("vod_")) {
-                        existing[providerId] = id
+                    val providerId = cursor.getString(1)
+                    if (providerId != null && providerId.startsWith("vod_")) {
+                        val browsable = cursor.getInt(2)
+                        if (browsable == 0) {
+                            val vodId = providerId.removePrefix("vod_")
+                            if (vodId.isNotEmpty()) {
+                                dismissedVodIds.add(vodId)
+                            }
+                            runSafely { resolver.delete(TvContract.buildWatchNextProgramUri(id), null, null) }
+                        } else {
+                            existing[providerId] = id
+                        }
                     }
                 }
             }
         }
 
+        if (dismissedVodIds.isNotEmpty()) {
+            dismissedVodIds.forEach { vodId ->
+                TvResumeHistory.remove(context, vodId, syncLauncher = false)
+            }
+        }
+
+        val activeItems = items.filter { it.id !in dismissedVodIds }
+        val activeWantedIds = activeItems.map { "vod_${it.id}" }.toSet()
+
         existing.forEach { (providerId, rowId) ->
-            if (providerId !in wantedIds) {
+            if (providerId !in activeWantedIds) {
                 runSafely { resolver.delete(TvContract.buildWatchNextProgramUri(rowId), null, null) }
             }
         }
 
-        items.forEachIndexed { index, item ->
+        activeItems.forEachIndexed { index, item ->
             val providerId = "vod_${item.id}"
             val values = buildWatchNextValues(
                 context = context,
                 item = item,
                 engagementTimeMs = (item.updatedAt.takeIf { it > 0L } ?: nowMs) - index * 1000L,
-                posterUriOverride = cachedPosters[index]?.second,
+                posterUriOverride = posterUriById[item.id],
             )
             val existingRow = existing[providerId]
             runSafely {
