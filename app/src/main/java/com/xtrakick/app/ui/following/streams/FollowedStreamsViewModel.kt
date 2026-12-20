@@ -247,6 +247,7 @@ class FollowedStreamsViewModel @Inject constructor(
                 val items = result.items
                 lastRefreshedAt = System.currentTimeMillis()
                 updateStateForGeneration(generation, items, false, false, hasLoadedOnce = true)
+                com.xtrakick.app.ui.tv.TvLauncherChannels.syncFollowedLive(applicationContext, items)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 reportRefreshFailure(generation)

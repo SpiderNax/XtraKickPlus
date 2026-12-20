@@ -419,4 +419,5 @@ object AppConstants {
     const val MULTIPOV_LAYOUT_PRIMARY_LEFT = "primary_left"
     const val FOLLOWED_LIVE_AUTO_REFRESH_INTERVAL = "followed_live_auto_refresh_interval"
     const val FOLLOWED_LIVE_REFRESH_ON_RETURN = "followed_live_refresh_on_return"
+    const val TV_HOME_CHANNEL_ENABLED = "tv_home_channel_enabled"
 }

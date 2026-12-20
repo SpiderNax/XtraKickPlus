@@ -376,10 +376,15 @@ class MainActivity : BaseStateActivity() {
                 putLong(AppConstants.UPDATE_LAST_CHECKED, lastInstallTime)
             }
         }
+        if (isTvDevice()) {
+            com.xtrakick.app.ui.tv.TvLauncherSyncWorker.schedule(this)
+            com.xtrakick.app.ui.tv.TvLauncherChannels.syncWatchNext(this)
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 localFollowChannelRepository.followsChanged.collectLatest {
                     com.xtrakick.app.ui.widget.LiveChannelsWidgetProvider.notifyDataChanged(this@MainActivity)
+                    com.xtrakick.app.ui.tv.TvLauncherSyncWorker.requestImmediateSync(this@MainActivity)
                 }
             }
         }
@@ -404,6 +409,10 @@ class MainActivity : BaseStateActivity() {
                     if (loggedIn) {
                         viewModel.syncFcmSubscriptions()
                     }
+                    com.xtrakick.app.ui.tv.TvLauncherSyncWorker.requestImmediateSync(
+                        this@MainActivity,
+                        forceRefresh = true,
+                    )
                 }
             }
         }

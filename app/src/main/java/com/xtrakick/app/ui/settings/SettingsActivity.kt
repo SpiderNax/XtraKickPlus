@@ -549,6 +549,47 @@ class SettingsActivity : BaseStateActivity() {
             findPreference<SwitchPreferenceCompat>(AppConstants.UI_UPTIME)?.onPreferenceChangeListener = resultListener
             findPreference<SwitchPreferenceCompat>(AppConstants.UI_BROADCASTERSCOUNT)?.onPreferenceChangeListener = resultListener
             findPreference<SwitchPreferenceCompat>(AppConstants.UI_BOOKMARK_TIME_LEFT)?.onPreferenceChangeListener = resultListener
+
+            val isTv = requireContext().isTvDevice()
+            findPreference<Preference>("category_android_tv")?.isVisible = isTv
+            findPreference<SwitchPreferenceCompat>(AppConstants.TV_HOME_CHANNEL_ENABLED)?.apply {
+                isVisible = isTv
+                if (isTv) {
+                    onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _, newValue ->
+                        val enabled = newValue as? Boolean ?: true
+                        val appCtx = requireContext().applicationContext
+                        appCtx.prefs().edit { putBoolean(AppConstants.TV_HOME_CHANNEL_ENABLED, enabled) }
+                        if (enabled) {
+                            com.xtrakick.app.ui.tv.TvLauncherSyncWorker.schedule(appCtx)
+                            com.xtrakick.app.ui.tv.TvLauncherSyncWorker.requestImmediateSync(
+                                appCtx,
+                                forceRefresh = true,
+                                forceRequestBrowsable = true,
+                            )
+                        } else {
+                            com.xtrakick.app.ui.tv.TvLauncherSyncWorker.cancel(appCtx)
+                            com.xtrakick.app.ui.tv.TvLauncherChannels.deleteAllAsync(appCtx)
+                        }
+                        true
+                    }
+                }
+            }
+            findPreference<Preference>("tv_home_channel_refresh")?.apply {
+                isVisible = isTv
+                if (isTv) {
+                    setOnPreferenceClickListener {
+                        val appCtx = requireContext().applicationContext
+                        com.xtrakick.app.ui.tv.TvLauncherSyncWorker.schedule(appCtx)
+                        com.xtrakick.app.ui.tv.TvLauncherSyncWorker.requestImmediateSync(
+                            appCtx,
+                            forceRefresh = true,
+                            forceRequestBrowsable = true,
+                        )
+                        Toast.makeText(requireContext(), R.string.tv_home_channel_refreshing, Toast.LENGTH_SHORT).show()
+                        true
+                    }
+                }
+            }
         }
 
         override fun onViewCreated(view: View, savedInstanceState: Bundle?) {

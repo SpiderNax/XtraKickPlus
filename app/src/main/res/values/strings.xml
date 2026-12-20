@@ -1485,4 +1485,11 @@ These are downloads you removed while keeping the files. Android hides this fold
     <string name="tv_sidebar_account_subtitle">Account</string>
     <string name="tv_sidebar_guest">Guest</string>
     <string name="tv_sidebar_sign_in_hint">Sign in to Kick</string>
+    <string name="tv_home_channel_live_followed">Followed Live</string>
+    <string name="tv_home_channel_category">Android TV Launcher</string>
+    <string name="tv_home_channel_enabled_title">Home screen channels &amp; Watch Next</string>
+    <string name="tv_home_channel_enabled_summary">Show live followed streams and unfinished VODs on the Android TV home screen</string>
+    <string name="tv_home_channel_refresh_title">Refresh home screen channel</string>
+    <string name="tv_home_channel_refresh_summary">Update live followed cards and Watch Next now</string>
+    <string name="tv_home_channel_refreshing">Refreshing Android TV home screen channel…</string>
 </resources>

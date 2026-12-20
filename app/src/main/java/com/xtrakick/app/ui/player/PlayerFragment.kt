@@ -5099,7 +5099,28 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 if (prefs.getBoolean(AppConstants.PLAYER_USE_VIDEOPOSITIONS, true)) {
                     requireArguments().getString(KEY_VIDEO_ID)?.takeIf { it.isNotBlank() }?.let { id ->
                         getChatPosition()?.let { position ->
-                            viewModel.saveVideoPosition(id, position, requireArguments().getString(KEY_VIDEO_UUID), requireArguments().getString(KEY_VIDEO_RECORD_ID))
+                            val videoUuid = requireArguments().getString(KEY_VIDEO_UUID)
+                            viewModel.saveVideoPosition(id, position, videoUuid, requireArguments().getString(KEY_VIDEO_RECORD_ID))
+                            if (isTvDevice()) {
+                                val ctx = context
+                                if (ctx != null) {
+                                    val durationSec = com.xtrakick.app.ui.tv.TvResumeHistory.parseDurationToSeconds(
+                                        requireArguments().getString(KEY_DURATION),
+                                    )
+                                    com.xtrakick.app.ui.tv.TvResumeHistory.record(
+                                        context = ctx,
+                                        id = id,
+                                        uuid = videoUuid,
+                                        channelLogin = requireArguments().getString(KEY_CHANNEL_LOGIN),
+                                        channelName = requireArguments().getString(KEY_CHANNEL_NAME),
+                                        title = requireArguments().getString(KEY_TITLE),
+                                        thumbnail = requireArguments().getString(KEY_THUMBNAIL)
+                                            ?: requireArguments().getString(KEY_CHANNEL_LOGO),
+                                        positionMs = position,
+                                        durationSeconds = durationSec,
+                                    )
+                                }
+                            }
                         }
                     }
                 }

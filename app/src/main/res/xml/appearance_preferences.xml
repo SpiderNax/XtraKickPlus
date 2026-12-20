@@ -225,4 +225,25 @@
         app:iconSpaceReserved="false"
         app:singleLineTitle="false" />
 
+    <PreferenceCategory
+        android:key="category_android_tv"
+        android:title="@string/tv_home_channel_category"
+        app:iconSpaceReserved="false" />
+
+    <SwitchPreferenceCompat
+        android:defaultValue="true"
+        android:key="tv_home_channel_enabled"
+        android:title="@string/tv_home_channel_enabled_title"
+        android:summary="@string/tv_home_channel_enabled_summary"
+        app:iconSpaceReserved="false"
+        app:singleLineTitle="false" />
+
+    <Preference
+        android:key="tv_home_channel_refresh"
+        android:dependency="tv_home_channel_enabled"
+        android:title="@string/tv_home_channel_refresh_title"
+        android:summary="@string/tv_home_channel_refresh_summary"
+        app:iconSpaceReserved="false"
+        app:singleLineTitle="false" />
+
 </androidx.preference.PreferenceScreen>

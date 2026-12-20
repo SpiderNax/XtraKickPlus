@@ -42,6 +42,7 @@ class FcmDeliveryWorker @AssistedInject constructor(
             applicationContext, event, ShownNotificationsRepository.EVENT_SOURCE_FCM,
         )
         LiveChannelsWidgetProvider.notifyDataChanged(applicationContext)
+        com.xtrakick.app.ui.tv.TvLauncherSyncWorker.requestImmediateSync(applicationContext)
         return Result.success()
     }
 
