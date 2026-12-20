@@ -215,7 +215,7 @@ class SearchPagerFragment : BaseNetworkFragment(), FragmentHost {
                 val target: View = searchEditText ?: searchView
                 target.requestFocus()
                 requireContext().getSystemService(InputMethodManager::class.java)
-                    ?.showSoftInput(target, InputMethodManager.SHOW_IMPLICIT)
+                    ?.showSoftInput(target, 0)
                 WindowCompat.getInsetsController(requireActivity().window, target).show(WindowInsetsCompat.Type.ime())
             }
             searchEditText?.setOnClickListener {
