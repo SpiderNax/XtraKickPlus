@@ -5,8 +5,10 @@ import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import com.xtrakick.app.R
 import com.xtrakick.app.databinding.FragmentRecentSearchListItemBinding
 import com.xtrakick.app.model.ui.RecentSearch
+import com.xtrakick.app.util.isTvDevice
 
 class RecentSearchAdapter(
     private val select: (RecentSearch) -> Unit,
@@ -24,6 +26,10 @@ class RecentSearchAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val binding = FragmentRecentSearchListItemBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        if (parent.context.isTvDevice()) {
+            binding.selectArea.setBackgroundResource(R.drawable.tv_item_focus_background)
+            binding.delete.setBackgroundResource(R.drawable.tv_item_focus_background)
+        }
         return ViewHolder(binding)
     }
 
@@ -37,7 +43,7 @@ class RecentSearchAdapter(
         fun bind(item: RecentSearch?) {
             with(binding) {
                 if (item != null) {
-                    root.setOnClickListener {
+                    selectArea.setOnClickListener {
                         select(item)
                     }
                     text.text = item.query
