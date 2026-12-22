@@ -266,6 +266,143 @@
     </LinearLayout>
 
     <LinearLayout
+        android:id="@+id/mobilePillsRow"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:layout_marginTop="6dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/streamInfoLayout">
+
+        <LinearLayout
+            android:id="@+id/uptimeLayout"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_mobile_player_pill"
+            android:gravity="center_vertical"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <ImageView
+                android:id="@+id/uptimeIcon"
+                android:layout_width="9dp"
+                android:layout_height="9dp"
+                android:layout_marginEnd="5dp"
+                android:background="@android:color/transparent"
+                android:contentDescription="@null"
+                android:src="@drawable/baseline_circle_24"
+                android:visibility="gone"
+                app:tint="@color/liveStreamRed"
+                tools:visibility="visible" />
+
+            <Chronometer
+                android:id="@+id/uptimeTimer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:textColor="@android:color/white"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                tools:text="3:44:30" />
+
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/viewersLayoutBottom"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_mobile_player_pill"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <ImageView
+                android:id="@+id/viewersIconBottom"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:layout_marginEnd="4dp"
+                android:background="@android:color/transparent"
+                android:contentDescription="@null"
+                android:src="@drawable/baseline_person_black_24"
+                android:visibility="gone"
+                app:tint="@android:color/white"
+                tools:visibility="visible" />
+
+            <TextView
+                android:id="@+id/viewersTextBottom"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:singleLine="true"
+                android:textColor="@android:color/white"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                tools:text="6.1K" />
+
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/mobileQualityBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_mobile_player_pill"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:singleLine="true"
+            android:textColor="@android:color/white"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:visibility="gone"
+            tools:text="720p60"
+            tools:visibility="visible" />
+
+        <LinearLayout
+            android:id="@+id/latencyLayout"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:background="@drawable/bg_mobile_player_pill"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <TextView
+                android:id="@+id/latencyText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:singleLine="true"
+                android:textColor="@android:color/white"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                tools:text="~4.2s" />
+
+        </LinearLayout>
+
+    </LinearLayout>
+
+    <LinearLayout
         android:id="@+id/topRightLayout"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -285,33 +422,6 @@
             app:tint="@android:color/white"
             tools:visibility="visible"
             android:contentDescription="@string/download" />
-
-        <LinearLayout
-            android:id="@+id/latencyLayout"
-            android:layout_width="wrap_content"
-            android:layout_height="48dp"
-            android:layout_marginEnd="4dp"
-            android:background="@drawable/tv_item_focus_background"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center_vertical"
-            android:paddingStart="4dp"
-            android:paddingEnd="4dp"
-            android:visibility="gone"
-            tools:visibility="visible">
-
-            <TextView
-                android:id="@+id/latencyText"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:includeFontPadding="false"
-                android:maxLines="1"
-                android:singleLine="true"
-                android:textColor="@android:color/white"
-                android:textSize="12sp"
-                tools:text="~8.2s" />
-
-        </LinearLayout>
 
         <ImageButton
             android:id="@+id/follow"
@@ -470,74 +580,6 @@
             app:tint="@android:color/white"
             tools:visibility="visible"
             android:contentDescription="@string/audio_only" />
-
-        <LinearLayout
-            android:id="@+id/uptimeLayout"
-            android:layout_width="wrap_content"
-            android:layout_height="48dp"
-            android:layout_marginStart="4dp"
-            android:gravity="center_vertical"
-            android:visibility="gone"
-            tools:visibility="visible">
-
-            <ImageView
-                android:id="@+id/uptimeIcon"
-                android:layout_width="12dp"
-                android:layout_height="12dp"
-                android:layout_marginEnd="4dp"
-                android:background="@android:color/transparent"
-                android:src="@drawable/baseline_circle_24"
-                android:visibility="gone"
-                app:tint="@color/liveStreamRed"
-                tools:visibility="visible"
-                android:contentDescription="@null" />
-
-            <Chronometer
-                android:id="@+id/uptimeTimer"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textColor="@android:color/white"
-                android:textSize="12sp" />
-
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/viewersLayoutBottom"
-            android:layout_width="wrap_content"
-            android:layout_height="48dp"
-            android:layout_marginStart="4dp"
-            android:background="@drawable/tv_item_focus_background"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center_vertical"
-            android:paddingStart="2dp"
-            android:paddingEnd="2dp"
-            android:visibility="gone"
-            tools:visibility="visible">
-
-            <ImageView
-                android:id="@+id/viewersIconBottom"
-                android:layout_width="16dp"
-                android:layout_height="16dp"
-                android:layout_marginEnd="4dp"
-                android:background="@android:color/transparent"
-                android:src="@drawable/baseline_person_black_24"
-                android:visibility="gone"
-                app:tint="@android:color/white"
-                tools:visibility="visible"
-                android:contentDescription="@null" />
-
-            <TextView
-                android:id="@+id/viewersTextBottom"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:maxLines="1"
-                android:singleLine="true"
-                android:textColor="@android:color/white"
-                android:textSize="12sp"
-                tools:text="13.3K" />
-
-        </LinearLayout>
 
     </LinearLayout>
 

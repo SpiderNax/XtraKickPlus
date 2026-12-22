@@ -77,6 +77,7 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.constraintlayout.widget.ConstraintSet
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.TimeBar
@@ -1775,6 +1776,12 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 if (isTvDevice()) {
                     updateTvChannelAvatar(requireArguments().getString(KEY_CHANNEL_LOGO))
                     setQualityText()
+                } else {
+                    mobileQualityBadge?.setOnClickListener {
+                        showController(force = true)
+                        showQualityDialog()
+                    }
+                    setQualityText()
                 }
                 if (prefs.getBoolean(AppConstants.PLAYER_VOLUMEBUTTON, true)) {
                     volume.visibility = View.VISIBLE
@@ -2559,6 +2566,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                         requireArguments().getString(KEY_CHANNEL_LOGIN),
                         requireArguments().getString(KEY_CHANNEL_NAME)
                     )
+                    updateMobilePillsPosition()
                 }
             } else {
                 requireActivity().window.decorView.setOnSystemUiVisibilityChangeListener {
@@ -2630,6 +2638,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                         latencyLayout.visibility = View.VISIBLE
                     }
                     updateViewerCount(lastViewerCount)
+                    updateMobilePillsPosition()
                 }
             }
             if (!isMaximized) {
@@ -3130,6 +3139,15 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 badge.visibility = View.GONE
             }
         }
+        _binding?.playerControls?.mobileQualityBadge?.let { badge ->
+            if (!display.isNullOrBlank()) {
+                badge.text = display
+                badge.visibility = View.VISIBLE
+            } else {
+                badge.text = null
+                badge.visibility = View.GONE
+            }
+        }
     }
 
     private var lastViewerCount: Int? = null
@@ -3138,10 +3156,16 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         if (updatedAt != null && viewerCount != null) viewModel.onWebSocketViewerCount(updatedAt)
         lastViewerCount = viewerCount
         with(binding.playerControls) {
-            val isBottom = !isTvDevice() && prefs.getString(
-                AppConstants.PLAYER_VIEWER_COUNT_POSITION,
-                AppConstants.PLAYER_VIEWER_COUNT_POSITION_TOP
-            ) == AppConstants.PLAYER_VIEWER_COUNT_POSITION_BOTTOM
+            val isBottom = if (isTvDevice()) {
+                false
+            } else if (mobilePillsRow != null) {
+                true
+            } else {
+                prefs.getString(
+                    AppConstants.PLAYER_VIEWER_COUNT_POSITION,
+                    AppConstants.PLAYER_VIEWER_COUNT_POSITION_TOP
+                ) == AppConstants.PLAYER_VIEWER_COUNT_POSITION_BOTTOM
+            }
 
             val activeLayout = if (isBottom) viewersLayoutBottom else viewersLayout
             val inactiveLayout = if (isBottom) viewersLayout else viewersLayoutBottom
@@ -3222,6 +3246,31 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         }
     }
 
+    private fun updateMobilePillsPosition() {
+        if (isTvDevice()) return
+        val controls = _binding?.playerControls ?: return
+        val pillsRow = controls.mobilePillsRow ?: return
+        val container = controls.root
+        val dp = resources.displayMetrics.density
+        ConstraintSet().apply {
+            clone(container)
+            clear(pillsRow.id, ConstraintSet.TOP)
+            clear(pillsRow.id, ConstraintSet.BOTTOM)
+            clear(pillsRow.id, ConstraintSet.START)
+            clear(pillsRow.id, ConstraintSet.END)
+            if (isPortrait) {
+                connect(pillsRow.id, ConstraintSet.TOP, controls.streamInfoLayout.id, ConstraintSet.BOTTOM, (6 * dp).toInt())
+                connect(pillsRow.id, ConstraintSet.START, ConstraintSet.PARENT_ID, ConstraintSet.START, (10 * dp).toInt())
+            } else {
+                connect(pillsRow.id, ConstraintSet.TOP, controls.bottomLeftLayout.id, ConstraintSet.TOP, 0)
+                connect(pillsRow.id, ConstraintSet.BOTTOM, controls.bottomLeftLayout.id, ConstraintSet.BOTTOM, 0)
+                connect(pillsRow.id, ConstraintSet.START, ConstraintSet.PARENT_ID, ConstraintSet.START, 0)
+                connect(pillsRow.id, ConstraintSet.END, ConstraintSet.PARENT_ID, ConstraintSet.END, 0)
+            }
+            applyTo(container)
+        }
+    }
+
     private fun updateTvChannelDivider() {
         val controls = _binding?.playerControls ?: return
         val divider = controls.tvChannelDivider ?: return
@@ -3240,11 +3289,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 }
                 if (root.isVisible) {
                     val seconds = liveOffsetMs / 1000.0
-                    val formatted = if (targetOffsetMs != null && !isPortrait && !isTvDevice()) {
-                        "~%.1fs / %.1fs".format(seconds, targetOffsetMs / 1000.0)
-                    } else {
-                        "~%.1fs".format(seconds)
-                    }
+                    val formatted = "~%.1fs".format(seconds)
                     if (latencyText.text.toString() != formatted) {
                         latencyText.text = formatted
                     }
@@ -3976,7 +4021,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             binding.playerControls.root.alpha = 1f
             binding.playerControls.root.visibility = View.VISIBLE
             updateProgress()
-            if (isTvDevice()) setQualityText()
+            setQualityText()
             syncZoomIndicatorWithController(show = true, animate = false)
             rescheduleHideController()
             return
@@ -3997,7 +4042,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                             controllerIsAnimating = true
                             binding.playerControls.root.visibility = View.VISIBLE
                             updateProgress()
-                            if (isTvDevice()) setQualityText()
+                            setQualityText()
                         }
 
                         override fun onAnimationEnd(animation: Animator) {
