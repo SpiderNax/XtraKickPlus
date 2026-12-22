@@ -82,6 +82,10 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.TimeBar
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.RecyclerView
+import coil3.load
+import coil3.request.crossfade
+import coil3.request.transformations
+import coil3.transform.CircleCropTransformation
 import com.xtrakick.app.R
 import com.xtrakick.app.databinding.FragmentPlayerBinding
 import com.xtrakick.app.model.ui.Clip
@@ -1759,12 +1763,18 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                     minimize.visibility = View.VISIBLE
                     minimize.setOnClickListener { minimize() }
                 }
-                streamInfoLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                    marginStart = TypedValue.applyDimension(
-                        TypedValue.COMPLEX_UNIT_DIP,
-                        if (hasMinimize) 55f else 10f,
-                        resources.displayMetrics
-                    ).toInt()
+                if (!isTvDevice()) {
+                    streamInfoLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                        marginStart = TypedValue.applyDimension(
+                            TypedValue.COMPLEX_UNIT_DIP,
+                            if (hasMinimize) 55f else 10f,
+                            resources.displayMetrics
+                        ).toInt()
+                    }
+                }
+                if (isTvDevice()) {
+                    updateTvChannelAvatar(requireArguments().getString(KEY_CHANNEL_LOGO))
+                    setQualityText()
                 }
                 if (prefs.getBoolean(AppConstants.PLAYER_VOLUMEBUTTON, true)) {
                     volume.visibility = View.VISIBLE
@@ -1916,6 +1926,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                                     ) {
                                         requireArguments().putString(KEY_CHANNEL_LOGO, logo)
                                         updateChannelLogo(logo)
+                                        updateTvChannelAvatar(logo)
                                     }
                                     if (!stream.channelLogin.isNullOrBlank() && requireArguments().getString(KEY_CHANNEL_LOGIN) != stream.channelLogin) {
                                         requireArguments().putString(KEY_CHANNEL_LOGIN, stream.channelLogin)
@@ -2001,6 +2012,9 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                     bottomLayout.visibility = View.GONE
                     progressBar.visibility = View.GONE
                     duration.visibility = View.GONE
+                    tvLiveProgressTrack?.visibility = View.VISIBLE
+                    tvLiveStatusText?.visibility = View.VISIBLE
+                    tvLiveStatusText?.text = getString(R.string.live).uppercase()
                     updateStreamInfo(
                         requireArguments().getString(KEY_TITLE),
                         requireArguments().getString(KEY_GAME_ID),
@@ -2016,6 +2030,8 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                     showSpeedDialog()
                 }
                     }
+                    tvLiveProgressTrack?.visibility = View.GONE
+                    tvLiveStatusText?.visibility = View.GONE
                 }
                 if (videoType == VIDEO || videoType == CLIP) {
                     viewLifecycleOwner.lifecycleScope.launch {
@@ -2027,6 +2043,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                                 ) {
                                     requireArguments().putString(KEY_CHANNEL_LOGO, logo)
                                     updateChannelLogo(logo)
+                                    updateTvChannelAvatar(logo)
                                 }
                             }
                         }
@@ -3100,9 +3117,19 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     }
 
     fun setQualityText() {
+        val display = resolveQualityDisplayText()
         (childFragmentManager.findFragmentByTag("closeOnPip") as? PlayerSettingsDialog?)?.setQuality(
-            resolveQualityDisplayText()
+            display
         )
+        _binding?.playerControls?.tvQualityBadge?.let { badge ->
+            if (!display.isNullOrBlank()) {
+                badge.text = display
+                badge.visibility = View.VISIBLE
+            } else {
+                badge.text = null
+                badge.visibility = View.GONE
+            }
+        }
     }
 
     private var lastViewerCount: Int? = null
@@ -3111,7 +3138,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         if (updatedAt != null && viewerCount != null) viewModel.onWebSocketViewerCount(updatedAt)
         lastViewerCount = viewerCount
         with(binding.playerControls) {
-            val isBottom = prefs.getString(
+            val isBottom = !isTvDevice() && prefs.getString(
                 AppConstants.PLAYER_VIEWER_COUNT_POSITION,
                 AppConstants.PLAYER_VIEWER_COUNT_POSITION_TOP
             ) == AppConstants.PLAYER_VIEWER_COUNT_POSITION_BOTTOM
@@ -3157,9 +3184,18 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     private fun updateUptime(uptimeMs: Long?) {
         with(binding.playerControls) {
             uptimeTimer.stop()
+            uptimeTimer.onChronometerTickListener = null
             if (uptimeMs != null && prefs.getBoolean(AppConstants.PLAYER_SHOW_UPTIME, true)) {
                 uptimeLayout.visibility = View.VISIBLE
                 uptimeTimer.base = SystemClock.elapsedRealtime() + uptimeMs - System.currentTimeMillis()
+                tvLiveStatusText?.let { status ->
+                    val liveLabel = getString(R.string.live).uppercase()
+                    status.visibility = View.VISIBLE
+                    uptimeTimer.setOnChronometerTickListener { chron ->
+                        val t = chron.text
+                        status.text = if (!t.isNullOrBlank()) "$liveLabel / $t" else liveLabel
+                    }
+                }
                 uptimeTimer.start()
                 if (prefs.getBoolean(AppConstants.PLAYER_VIEWERICON, true)) {
                     uptimeIcon.visibility = View.VISIBLE
@@ -3173,6 +3209,29 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         updateChatOnlyInfo()
     }
 
+    private fun updateTvChannelAvatar(logoUrl: String?) {
+        val avatar = _binding?.playerControls?.tvChannelAvatar ?: return
+        if (!logoUrl.isNullOrBlank() && !KickApiHelper.isDefaultProfilePicture(logoUrl)) {
+            avatar.visibility = View.VISIBLE
+            avatar.load(logoUrl) {
+                crossfade(true)
+                transformations(CircleCropTransformation())
+            }
+        } else {
+            avatar.visibility = View.GONE
+        }
+    }
+
+    private fun updateTvChannelDivider() {
+        val controls = _binding?.playerControls ?: return
+        val divider = controls.tvChannelDivider ?: return
+        divider.visibility = if (controls.channel.isVisible && controls.category.isVisible) {
+            View.VISIBLE
+        } else {
+            View.GONE
+        }
+    }
+
     fun updateLatency(liveOffsetMs: Long?, targetOffsetMs: Long? = null) {
         with(binding.playerControls) {
             if (liveOffsetMs != null && prefs.getBoolean(AppConstants.PLAYER_SHOW_LATENCY, true)) {
@@ -3181,7 +3240,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 }
                 if (root.isVisible) {
                     val seconds = liveOffsetMs / 1000.0
-                    val formatted = if (targetOffsetMs != null && !isPortrait) {
+                    val formatted = if (targetOffsetMs != null && !isPortrait && !isTvDevice()) {
                         "~%.1fs / %.1fs".format(seconds, targetOffsetMs / 1000.0)
                     } else {
                         "~%.1fs".format(seconds)
@@ -3243,6 +3302,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 visibility = View.GONE
             }
         }
+        updateTvChannelDivider()
         updateChatOnlyInfo()
     }
 
@@ -3279,6 +3339,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 visibility = View.GONE
             }
         }
+        updateTvChannelDivider()
         updateChatOnlyInfo()
     }
 
@@ -3915,6 +3976,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             binding.playerControls.root.alpha = 1f
             binding.playerControls.root.visibility = View.VISIBLE
             updateProgress()
+            if (isTvDevice()) setQualityText()
             syncZoomIndicatorWithController(show = true, animate = false)
             rescheduleHideController()
             return
@@ -3935,6 +3997,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                             controllerIsAnimating = true
                             binding.playerControls.root.visibility = View.VISIBLE
                             updateProgress()
+                            if (isTvDevice()) setQualityText()
                         }
 
                         override fun onAnimationEnd(animation: Animator) {
