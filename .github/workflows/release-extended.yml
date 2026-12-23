@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
       release_tag:
-        description: Optional GitHub Release tag (leave blank to update rolling "latest" release)
+        description: Optional GitHub Release tag (leave blank to auto-tag v<versionName>, e.g. v1.4)
         type: string
         default: ""
 
@@ -147,11 +147,13 @@ jobs:
           VERSION_CODE=$((BASE_CODE + ${{ github.run_number }}))
           TAG="${{ inputs.release_tag }}"
           if [ -z "$TAG" ]; then
-            TAG="latest"
+            TAG="v${VERSION_NAME}"
           fi
+          APK_NAME="XtraKick-${TAG}.apk"
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
 
       - name: Build signed release APK
         run: ./gradlew :app:assembleRelease -PreleaseVersionCode=${{ steps.version.outputs.version_code }} --build-cache --parallel
@@ -163,9 +165,14 @@ jobs:
 
       - name: Prepare release assets
         run: |
+          APK_NAME="${{ steps.version.outputs.apk_name }}"
           mkdir -p release-assets
-          cp app/build/outputs/apk/release/app-release.apk release-assets/XtraKick-Latest.apk
-          (cd release-assets && sha256sum XtraKick-Latest.apk > SHA256SUMS.txt)
+          cp app/build/outputs/apk/release/app-release.apk "release-assets/$APK_NAME"
+          (cd release-assets && sha256sum "$APK_NAME" > SHA256SUMS.txt)
+          printf '{"versionCode": %s, "versionName": "%s", "tag": "%s"}\n' \
+            "${{ steps.version.outputs.version_code }}" \
+            "${{ steps.version.outputs.version_name }}" \
+            "${{ steps.version.outputs.tag }}" > release-assets/release-version.json
           ls -lh release-assets
 
       - name: Publish GitHub Release
@@ -174,11 +181,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           TAG="${{ steps.version.outputs.tag }}"
-          TITLE="XtraKick Latest"
-          NOTES="An unofficial Android app for browsing and watching Kick streams. Forked from Xtra (a Twitch client) and rebuilt around Kick."
+          APK_NAME="${{ steps.version.outputs.apk_name }}"
+          TITLE="XtraKick ${TAG}"
 
           if gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
-            # Recreate the rolling release so GitHub updates published_at to the latest release time
+            # Recreate only this version's release if re-run for the same tag
             gh release delete "$TAG" --repo "$GH_REPO" --yes
           fi
 
@@ -187,8 +194,9 @@ jobs:
 
           gh release create "$TAG" \
             --repo "$GH_REPO" \
-            release-assets/XtraKick-Latest.apk \
+            "release-assets/$APK_NAME" \
             release-assets/SHA256SUMS.txt \
+            release-assets/release-version.json \
             --title "$TITLE" \
-            --notes "$NOTES" \
+            --generate-notes \
             --latest
