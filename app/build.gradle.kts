@@ -158,7 +158,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = 1
-        versionName = "1.6.0"
+        versionName = "1.6.1"
     }
 
     buildTypes {
@@ -366,9 +366,10 @@ dependencies {
     implementation(libs.firebase.messaging)
 
     implementation(libs.coroutines)
+    implementation(libs.re2j)
     testImplementation("junit:junit:4.13.2")
     // Real org.json for JVM tests — android.jar's stub throws "not mocked".
-    testImplementation("org.json:json:20260814")
+    testImplementation("org.json:json:20261213")
     // ChatBackgroundUtilsTest computes its expected values with androidx ColorUtils,
     // which calls android.graphics.Color — absent on a plain JVM. Robolectric supplies it.
     testImplementation("org.robolectric:robolectric:4.18.1")
