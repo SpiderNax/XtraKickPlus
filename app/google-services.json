@@ -9,7 +9,7 @@
       "client_info": {
         "mobilesdk_app_id": "1:177303911377:android:77331c2298e785cab53ef0",
         "android_client_info": {
-          "package_name": "com.github.andreyasadchy.xtrakick"
+          "package_name": "com.xtrakickPlus.app"
         }
       },
       "oauth_client": [],
@@ -28,7 +28,7 @@
       "client_info": {
         "mobilesdk_app_id": "1:177303911377:android:77331c2298e785cab53ef0",
         "android_client_info": {
-          "package_name": "com.github.andreyasadchy.xtrakick.test"
+          "package_name": "com.xtrakickPlus.app.test"
         }
       },
       "oauth_client": [],

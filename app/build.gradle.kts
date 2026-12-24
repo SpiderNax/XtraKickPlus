@@ -154,7 +154,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.github.andreyasadchy.xtrakick"
+        applicationId = "com.xtrakickPlus.app"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
